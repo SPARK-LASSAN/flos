@@ -16,7 +16,7 @@
 
 import matplotlib
 import numpy as np
-from aptapy.plotting import AbstractPlottable, plt
+from aptapy.plotting import AbstractPlottable
 from scipy.interpolate import InterpolatedUnivariateSpline
 
 
