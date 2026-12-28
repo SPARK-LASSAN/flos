@@ -15,10 +15,11 @@
 
 
 import pathlib
-from importlib.resources import files, path
+from importlib.resources import files
 
+import matplotlib
 import numpy as np
-from aptapy.plotting import plt
+from aptapy.plotting import plt, setup_gca
 from loguru import logger
 from matplotlib.colors import LogNorm
 from scipy.interpolate import RectBivariateSpline, PchipInterpolator
@@ -31,7 +32,81 @@ from flos import __name__ as __package_name__
 SPEC_DATA_DIR = files(__package_name__) / "data" / "spectra"
 
 
-class Spectrum:
+
+class Spectrum(RectBivariateSpline):
+
+    """Class describing a time-dependent spectrum.
+    """
+
+    def __init__(self, energy_edges, time_edges, flux) -> None:
+        """Constructor.
+
+        Arguments
+        ---------
+        energy_edges : array-like
+            The edges of the energy bins.
+
+        time_edges : array-like
+            The edges of the time bins.
+
+        flux : array-like
+            The differential photon flux averaged over each bin.
+        """
+        self._energy_edges = np.asarray(energy_edges)
+        self._time_edges = np.asarray(time_edges)
+        self._flux = np.asarray(flux)
+
+        # Check that the dimensions match.
+        if self._flux.shape != (len(self._energy_edges) - 1, len(self._time_edges) - 1):
+            raise ValueError("Flux shape does not match energy and time edges")
+        # Check that the time bins are sorted in ascending order.
+        dt = np.diff(self._time_edges)
+        if not np.all(dt > 0):
+            raise ValueError("Time bins are not sorted in ascending order")
+
+        # Build the actual spline. Note we are doing a linear interpolation in
+        # time and a logarithmic interpolation in energy and flux.
+        E = np.sqrt(energy_edges[:-1] * energy_edges[1:])
+        t = 0.5 * (time_edges[:-1] + time_edges[1:])
+
+        super().__init__(np.log(E), t, np.log(flux), kx=1, ky=1)
+
+    def __call__(self, E, t, grid=False):
+        """Overloaded method.
+        """
+        return np.exp(super().__call__(np.log(E), t, grid=grid))
+
+    def plot_input_data(self, axes: matplotlib.axes.Axes = None, **kwargs):
+        """Plot the input data.
+        """
+        if axes is None:
+            axes = plt.gca()
+        kwargs.setdefault("shading", "flat")
+        kwargs.setdefault("cmap", "hot")
+        kwargs.setdefault("norm", LogNorm())
+        mesh = axes.pcolormesh(self._time_edges, self._energy_edges, self._flux, **kwargs)
+        setup_gca(xlabel="Time [s]", ylabel="Energy [keV]", logy=True)
+        plt.colorbar(mesh, ax=axes, label=r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]")
+
+    def plot(self, axes: matplotlib.axes.Axes = None, grid_size: int = 100, **kwargs):
+        """Plot the spectrum.
+        """
+        if axes is None:
+            axes = plt.gca()
+        kwargs.setdefault("shading", "auto")
+        kwargs.setdefault("cmap", "hot")
+        kwargs.setdefault("norm", LogNorm())
+        t = np.linspace(self._time_edges.min(), self._time_edges.max(), grid_size)
+        E = np.geomspace(self._energy_edges.min(), self._energy_edges.max(), grid_size)
+        mesh = axes.pcolormesh(t, E, self(E, t, grid=True), **kwargs)
+        setup_gca(xlabel="Time [s]", ylabel="Energy [keV]", logy=True)
+        plt.colorbar(mesh, ax=axes, label=r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]")
+
+
+
+
+
+class Spectrum2:
 
     """Class describing a time-dependent spectrum.
 
@@ -152,10 +227,3 @@ class Spectrum:
         ax.set_ylabel("Energy [keV]")
 
         fig.colorbar(mesh, ax=ax, label=r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]")
-
-
-
-if __name__ == "__main__":
-    spec = Spectrum(SPEC_DATA_DIR / "20020723")
-    spec.plot()
-    plt.show()
