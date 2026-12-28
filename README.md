@@ -1,2 +1,2 @@
 # flos
-LASSAN fast observation simulator
+Fast LASSAN Observation Simulator
