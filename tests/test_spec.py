@@ -20,10 +20,9 @@ import inspect
 from dataclasses import dataclass
 
 import numpy as np
-from aptapy.plotting import plt, setup_axes, setup_gca, residual_axes
-from matplotlib.colors import LogNorm
+from aptapy.plotting import plt, setup_axes, residual_axes
 
-from flos.spec import Spectrum
+from flos.spec import LegacySpectrum, Spectrum, SPEC_DATA_DIR
 
 
 @dataclass(frozen=True)
@@ -106,3 +105,13 @@ def test_toy_model():
         ratio = interp / model
         ax2.plot(E, ratio, label="Ratio", color="black")
         setup_axes(ax2, xlabel="Energy [keV]", ylabel="Ratio", logx=True)
+
+
+def test_legacy():
+    """
+    """
+    spec = LegacySpectrum(SPEC_DATA_DIR / "20020723")
+
+    # Plot the raw input data.
+    plt.figure(f"{base_name}_input_data")
+    spec.plot_input_data()
