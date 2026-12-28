@@ -1,4 +1,4 @@
-# Copyright (C) 2026 Luca Baldini (luca.baldini@pi.infn.it)
+# Copyright (C) 2026 the LASSAN team
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by

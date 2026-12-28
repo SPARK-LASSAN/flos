@@ -19,7 +19,9 @@ authors = [
 dependencies = [
   "aptapy",
   "astropy",
+  "matplotlib",
   "numpy",
+  "scipy",
   ]
 
 [project.optional-dependencies]
