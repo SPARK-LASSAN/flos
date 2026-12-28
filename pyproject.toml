@@ -19,6 +19,7 @@ authors = [
 dependencies = [
   "aptapy",
   "astropy",
+  "loguru",
   "matplotlib",
   "numpy",
   "scipy",
