@@ -66,10 +66,9 @@ class Spectrum(RectBivariateSpline):
 
         # Build the actual spline. Note we are doing a linear interpolation in
         # time and a logarithmic interpolation in energy and flux.
-        E = np.sqrt(energy_edges[:-1] * energy_edges[1:])
-        t = 0.5 * (time_edges[:-1] + time_edges[1:])
-
-        super().__init__(np.log(E), t, np.log(flux), kx=1, ky=1)
+        E = np.sqrt(self._energy_edges[:-1] * self._energy_edges[1:])
+        t = 0.5 * (self._time_edges[:-1] + self._time_edges[1:])
+        super().__init__(np.log(E), t, np.log(self._flux), kx=1, ky=1)
 
     def __call__(self, E, t, grid=False):
         """Overloaded method.
