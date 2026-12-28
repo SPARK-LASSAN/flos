@@ -110,8 +110,13 @@ def test_toy_model():
 def test_legacy():
     """
     """
+    base_name = inspect.currentframe().f_code.co_name
+
     spec = LegacySpectrum(SPEC_DATA_DIR / "20020723")
 
     # Plot the raw input data.
     plt.figure(f"{base_name}_input_data")
     spec.plot_input_data()
+
+    plt.figure(f"{base_name}_slices")
+    spec.plot_time_slice()

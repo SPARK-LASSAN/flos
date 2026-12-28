@@ -112,10 +112,32 @@ class LegacySpectrum(Spectrum):
     def __init__(self, data_dir: pathlib.Path) -> None:
         """Initialize the spectrum.
         """
-        super().__init__(*self.load_legacy_data(data_dir))
+        super().__init__(*self.load_dir(data_dir))
 
     @staticmethod
-    def load_legacy_data(data_dir: pathlib.Path):
+    def load_file(file_path: pathlib.Path):
+        """Load a single file in the legacy data format, i.e., a csv file
+        containing a spectrum for a given time interval.
+
+        The basic format is as follows:
+
+        Bin start (keV),Bin end (keV),Flux (photons/s/cm2/keV)
+        3.00000,3.33300,3.32209e+06
+        ...
+
+        and the time interval is encoded in the file name, e.g.,
+        hxr_spec_20020723_003400-003420.csv
+        """
+        logger.debug(f"Reading {file_path}...")
+        file_name = file_path.name
+        time_string = file_name.split("_")[-1].split(".")[0]
+        tmin, tmax = (int(t) for t in time_string.split("-"))
+        emin, emax, flux = np.loadtxt(file_path, delimiter=",", skiprows=1, unpack=True)
+        energy_edges = np.append(emin, emax[-1])
+        return energy_edges, (tmin, tmax), flux
+
+    @staticmethod
+    def load_dir(data_dir: pathlib.Path):
         """Load data in the legacy data format.
 
         We have a long way to go, here, in order to define a sensible format for
@@ -128,31 +150,41 @@ class LegacySpectrum(Spectrum):
         ...
         ```
 
-        The time interval is encoded in the file name, e.g., hxr_spec_20020723_003400-003420.csv
 
         Needless to say, this is fragile, and we will need to come up with something
         more robust.
         """
-        energy_edges = []
+        energy_edges = None
         time_edges = []
         flux = []
 
         # Loop over the input files.
         logger.info(f"Loading spectral data from {data_dir}...")
         for file_path in sorted(data_dir.glob("*.csv")):
-            logger.debug(f"Reading {file_path}...")
-            file_name = file_path.name
-            time_interval = file_name.split("_")[-1].split(".")[0]
-            tmin, tmax = (int(t) for t in time_interval.split("-"))
-            emin, emax, F = np.loadtxt(file_path, delimiter=",", skiprows=1, unpack=True)
+            _energy_edges, (tmin, tmax), _flux = LegacySpectrum.load_file(file_path)
+            if energy_edges is None:
+                energy_edges = _energy_edges
+            elif not np.allclose(energy_edges, _energy_edges):
+                raise ValueError(f"Energy edges in {file_path} do not match previous files")
             if len(time_edges) == 0:
                 time_edges.append(tmin)
-                energy_edges = np.append(emin, emax[-1])
+            #else:
+            #    if not np.isclose(time_edges[-1], tmin):
+            #        raise ValueError(f"Time edges in {file_path} do not match previous files")
             time_edges.append(tmax)
-            flux.append(F)
+            flux.append(_flux)
         time_edges = np.asarray(time_edges)
         flux = np.asarray(flux)
         return energy_edges, time_edges, flux.T
+
+    def plot_time_slice(self, time_index: int = 0):
+        """
+        """
+        E = np.sqrt(self._energy_edges[:-1] * self._energy_edges[1:])
+        F = self._flux.T[time_index]
+        plt.plot(E, F)
+        setup_gca(xlabel="Energy [keV]", ylabel="Flux", logx=True, logy=True)
+
 
 
 if __name__ == "__main__":
