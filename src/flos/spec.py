@@ -172,3 +172,11 @@ class SourceSpectrum(InterpolatedSurface):
 
     zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
 
+
+
+class CountSpectrum(InterpolatedSurface):
+
+    """Class describing a time-dependent count spectrum.
+    """
+
+    zlabel = r"Count rate [s$^{-1}$ keV$^{-1}$]"
