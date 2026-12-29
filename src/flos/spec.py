@@ -74,6 +74,11 @@ class LightCurve(AbstractPlottable):
         self._times = np.asarray(times, dtype=float)
         self._values = np.asarray(values, dtype=float)
         self._pdf = PchipInterpolator(self._times, self._values, extrapolate=False)
+        self._cdf = self._pdf.antiderivative()
+        # Think about whether we want to use the same time grid as the light
+        # curve or a finer one.
+        t = np.linspace(self.tmin, self.tmax, 1000)
+        self._ppf = PchipInterpolator(self._cdf(t), t, extrapolate=False)
 
     @property
     def tmin(self):
@@ -93,31 +98,6 @@ class LightCurve(AbstractPlottable):
         """
         axes.plot(self._times, self._values, **kwargs)
 
-
-
-class SourceLightCurve(LightCurve):
-    """Time-dependent photon flux.
-    """
-
-    ylabel = r"Photon flux [cm$^{-2}$ s$^{-1}$]"
-
-
-class CountLightCurve(LightCurve):
-    """Time-dependent count rate.
-    """
-
-    ylabel = r"Count rate [s$^{-1}$]"
-
-    def __init__(self, times: ArrayLike, values: ArrayLike) -> None:
-        """Constructor.
-        """
-        super().__init__(times, values)
-        self._cdf = self._pdf.antiderivative()
-        # Think about whether we want to use the same time grid as the light
-        # curve or a finer one.
-        t = np.linspace(self.tmin, self.tmax, 1000)
-        self._ppf = PchipInterpolator(self._cdf(t), t, extrapolate=False)
-
     def rvs(self, rng: np.random.Generator | None = None):
         """Generate random times from the count light curve.
         """
@@ -128,6 +108,23 @@ class CountLightCurve(LightCurve):
         u = rng.uniform(0., mu, size=n)
         u.sort()
         return self._ppf(u)
+
+
+
+class SourceLightCurve(LightCurve):
+    """Time-dependent photon flux.
+    """
+
+    ylabel = r"Photon flux [cm$^{-2}$ s$^{-1}$]"
+
+
+
+class CountLightCurve(LightCurve):
+    """Time-dependent count rate.
+    """
+
+    ylabel = r"Count rate [s$^{-1}$]"
+
 
 
 class InterpolatedSurface(AbstractPlottable):
