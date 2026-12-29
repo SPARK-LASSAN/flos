@@ -14,12 +14,11 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 from collections.abc import Callable
-from enum import StrEnum
+from enum import Enum
 
 import matplotlib
 import numpy as np
 from aptapy.plotting import AbstractPlottable, plt, setup_gca
-from loguru import logger
 from matplotlib.colors import LogNorm
 from scipy.interpolate import RectBivariateSpline
 
@@ -27,7 +26,7 @@ from .typing import ArrayLike
 
 
 
-class FluxInterpolation(StrEnum):
+class FluxInterpolation(Enum):
 
     """Enum class for the flux interpolation methods.
     """
