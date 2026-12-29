@@ -69,7 +69,8 @@ class SourceSpectrum(AbstractPlottable):
     zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
 
     def __init__(self, energies: ArrayLike, times: ArrayLike, flux: ArrayLike | Callable,
-                 interpolation: FluxInterpolation = FluxInterpolation.LOG) -> None:
+                 interpolation: FluxInterpolation = FluxInterpolation.LOG,
+                 kx: int = 1, ky: int = 1) -> None:
         """Constructor.
 
         Arguments
@@ -87,9 +88,15 @@ class SourceSpectrum(AbstractPlottable):
             flux values.
 
         interpolation : FluxInterpolation, optional
-            The interpolation method to use for the flux. Default is linear
-            interpolation (FluxInterpolation.LIN). Other options are logarithmic
-            (FluxInterpolation.LOG) and log1p (FluxInterpolation.LOG1P).
+            The interpolation method to use for the flux. Options are: linear
+            (FluxInterpolation.LIN), logarithmic (FluxInterpolation.LOG) and
+            log1p (FluxInterpolation.LOG1P).
+
+        kx : int, optional
+            The degree of the spline in the energy dimension. Default is 1 (linear).
+
+        ky : int, optional
+            The degree of the spline in the time dimension. Default is 1 (linear).
         """
         self._energies = np.asarray(energies)
         self._times = np.asarray(times)
@@ -109,6 +116,9 @@ class SourceSpectrum(AbstractPlottable):
         x = np.log(self._energies)
         y = self._times
         z = self._interpolation.forward(self._flux, scale=self._flux_scale)
+        # Note we favor composition over inheritance here, since we are not
+        # reimplementing all the general machinery for integrals and derivatives
+        # of bivariate splines.
         self._flux_spline = RectBivariateSpline(x, y, z, kx=1, ky=1)
 
     def __call__(self, E: ArrayLike, t: ArrayLike, grid: bool = False) -> np.ndarray:
