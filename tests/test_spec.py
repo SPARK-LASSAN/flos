@@ -22,7 +22,7 @@ from dataclasses import dataclass
 import numpy as np
 from aptapy.plotting import plt, setup_axes, residual_axes
 
-from flos.spec import LegacySpectrum, Spectrum, SPEC_DATA_DIR
+from flos.spec import SourceSpectrum
 
 
 @dataclass(frozen=True)
@@ -47,30 +47,7 @@ def toy_model(E, t):
    and provides the flux in units of cm^-2 s^-1 keV^-1 for a given energy and time.
    Note the flux is identically zero at the end of the pre-defined duration.
    """
-   return (1. - t / ToySetup.duration) * (E / ToySetup.emin)**-ToySetup.index
-
-
-def toy_model_average(energy_edges, time_edges):
-    """Compute the average flux in each bin for the toy model.
-
-    This function computes the average flux in each bin defined by the energy
-    and time edges. The average is computed by integrating the toy model over
-    each bin and dividing by the bin area. The calculation is simple, as the
-    energy and temporal part of the integral can be fully separated.
-    """
-    # Average over the time bins---this is trivial since the time dependence is
-    # linear, and we just need to compute the average of the linear function.
-    F_t = 1. - 0.5 * (time_edges[:-1] + time_edges[1:]) / ToySetup.duration
-    # Average over the energy bins.
-    x = energy_edges / ToySetup.emin
-    dx = np.diff(x)
-    if ToySetup.index == 1.:
-        F_E = np.diff(np.log(x)) / dx
-    else:
-        p = 1. - ToySetup.index
-        F_E = np.diff(x**p) / (p * dx)
-    # Return the outer product of the two averages.
-    return F_E[:, None] * F_t[None, :]
+   return (1. - 0.9 * t / ToySetup.duration) * (E / ToySetup.emin)**-ToySetup.index
 
 
 def test_toy_model():
@@ -79,10 +56,10 @@ def test_toy_model():
     base_name = inspect.currentframe().f_code.co_name
 
     # Define the energy and time edges and build the flux array.
-    energy_edges = np.geomspace(ToySetup.emin, ToySetup.emax, 21)
-    time_edges = np.linspace(0., ToySetup.duration, 11)
-    flux = toy_model_average(energy_edges, time_edges)
-    spec = Spectrum(energy_edges, time_edges, flux)
+    energy_grid = np.geomspace(ToySetup.emin, ToySetup.emax, 21)
+    time_grid = np.linspace(0., ToySetup.duration, 11)
+    flux = toy_model(energy_grid[:, None], time_grid[None, :])
+    spec = SourceSpectrum(energy_grid, time_grid, flux)
 
     # Plot the raw input data.
     plt.figure(f"{base_name}_input_data")
@@ -103,20 +80,7 @@ def test_toy_model():
         setup_axes(ax1, ylabel="Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]", logx=True,
                    logy=True, legend=True)
         ratio = interp / model
+        print(ratio)
         ax2.plot(E, ratio, label="Ratio", color="black")
         setup_axes(ax2, xlabel="Energy [keV]", ylabel="Ratio", logx=True)
 
-
-def test_legacy():
-    """
-    """
-    base_name = inspect.currentframe().f_code.co_name
-
-    spec = LegacySpectrum(SPEC_DATA_DIR / "20020723")
-
-    # Plot the raw input data.
-    plt.figure(f"{base_name}_input_data")
-    spec.plot_input_data()
-
-    plt.figure(f"{base_name}_slices")
-    spec.plot_time_slice()
