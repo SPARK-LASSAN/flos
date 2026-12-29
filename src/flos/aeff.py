@@ -31,7 +31,7 @@ class EffectiveArea(InterpolatedUnivariateSpline, AbstractPlottable):
     """
 
     label: str = "Effective Area"
-    xlabel: str = "Energy [MeV]"
+    xlabel: str = "Energy [keV]"
     ylabel: str = "Effective Area [cm$^2$]"
 
     # I am putting the initial effective area table here as a string, so that we
@@ -61,6 +61,7 @@ class EffectiveArea(InterpolatedUnivariateSpline, AbstractPlottable):
             The degree of the spline. Default is 3 (cubic spline).
         """
         self._x, self._y = np.loadtxt(self._AEFF_TABLE.splitlines(), skiprows=1, unpack=True)
+        self._x *= 1000. # Convert from MeV to keV.
         super().__init__(self._x, self._y, k=k)
 
     def energy_grid(self, n: int = 100) -> np.ndarray:

@@ -22,8 +22,9 @@ from dataclasses import dataclass
 import numpy as np
 from aptapy.plotting import plt, setup_gca
 
+from flos.aeff import EffectiveArea
 from flos.models import power_law
-from flos.spec import SourceSpectrum
+from flos.spec import CountSpectrum, SourceSpectrum
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,7 @@ def test_toy_model(grid_size: int = 50):
     plt.figure(f"{base_name}_slice_at_{t0:.2f}s")
     plt.plot(E, model, label="Original model")
     plt.plot(E, interp, label="Interpolated")
-    setup_gca(xlabel=SourceSpectrum.xlabel, ylabel=SourceSpectrum.zlabel,
+    setup_gca(xlabel=SourceSpectrum.ylabel, ylabel=SourceSpectrum.zlabel,
               logx=True, logy=True)
     ratio = interp / model
     max_error = np.max(np.abs(ratio - 1.))
@@ -88,8 +89,25 @@ def test_toy_model(grid_size: int = 50):
     plt.figure(f"{base_name}_slice_at_{E0:.2f}keV")
     plt.plot(t, model, label="Original model")
     plt.plot(t, interp, label="Interpolated")
-    setup_gca(xlabel=SourceSpectrum.ylabel, ylabel=SourceSpectrum.zlabel)
+    setup_gca(xlabel=SourceSpectrum.xlabel, ylabel=SourceSpectrum.zlabel)
     ratio = interp / model
     max_error = np.max(np.abs(ratio - 1.))
     plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
     assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
+
+
+def test_toy_counts(grid_size: int = 50):
+    """Basic tests using the toy model to compute counts.
+    """
+    base_name = inspect.currentframe().f_code.co_name
+
+    # Define the energy and time edges and build the flux array.
+    energies = np.geomspace(Params.emin, Params.emax, grid_size)
+    times = np.linspace(0., Params.duration, grid_size)
+    spec = SourceSpectrum(energies, times, toy_model)
+    aeff = EffectiveArea()
+    counts = CountSpectrum.from_source(spec, aeff)
+
+    # Plot the counts as a function of time.
+    plt.figure(f"{base_name}_counts")
+    counts.plot()

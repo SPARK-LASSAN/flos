@@ -66,8 +66,8 @@ class InterpolatedSurface(AbstractPlottable):
     energy-time plane.
     """
 
-    xlabel = "Energy [keV]"
-    ylabel = "Time [s]"
+    xlabel = "Time [s]"
+    ylabel = "Energy [keV]"
 
     def __init__(self, energies: ArrayLike, times: ArrayLike, values: ArrayLike | Callable,
                  interpolation: InterpolationMode = InterpolationMode.LOG,
@@ -159,8 +159,8 @@ class InterpolatedSurface(AbstractPlottable):
         kwargs.setdefault("shading", "gouraud")
         kwargs.setdefault("cmap", "hot")
         kwargs.setdefault("norm", LogNorm())
-        mesh = axes.pcolormesh(self._energies, self._times, self._values, **kwargs)
-        setup_axes(axes, logx=True)
+        mesh = axes.pcolormesh(self._times, self._energies, self._values, **kwargs)
+        setup_axes(axes, logy=True)
         plt.colorbar(mesh, ax=axes, label=self.zlabel)
 
 
@@ -180,3 +180,30 @@ class CountSpectrum(InterpolatedSurface):
     """
 
     zlabel = r"Count rate [s$^{-1}$ keV$^{-1}$]"
+
+    @classmethod
+    def from_source(cls, source: SourceSpectrum, effective_area: Callable):
+        """Construct a CountSpectrum from a SourceSpectrum and an effective area.
+
+        Arguments
+        ---------
+        source : SourceSpectrum
+            The source spectrum to convert.
+
+        effective_area : callable
+            A function that takes energy (in keV) as input and returns the effective
+            area (in cm^2) at that energy.
+
+        Returns
+        -------
+        CountSpectrum
+            The resulting count spectrum.
+        """
+        # Evaluate the effective area on the energy grid of the source spectrum.
+        # We need to put some thought into how we want to assemble the
+        # energy grid for the multiplication, here.
+        aeff = effective_area(source._energies)
+        # Multiply the source flux by the effective area to get the count rate.
+        values = source._values * aeff[:, None]
+        return cls(source._energies, source._times, values,
+                   interpolation=source._interpolation)
