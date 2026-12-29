@@ -13,26 +13,41 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from collections.abc import Callable
+from enum import StrEnum
 
 import matplotlib
 import numpy as np
-from aptapy.plotting import plt, setup_gca
+from aptapy.plotting import AbstractPlottable, plt, setup_gca
 from loguru import logger
 from matplotlib.colors import LogNorm
 from scipy.interpolate import RectBivariateSpline
 
+from .typing import ArrayLike
 
 
-class SourceSpectrum(RectBivariateSpline):
+
+class FluxInterpolation(StrEnum):
+
+    """Enum class for the flux interpolation methods.
+    """
+
+    LIN = "lin"
+    LOG = "log"
+    LOG1P = "log1p"
+
+
+class SourceSpectrum(RectBivariateSpline, AbstractPlottable):
 
     """Class describing a time-dependent source spectrum.
     """
 
-    ENERGY_LABEL = "Energy [keV]"
-    TIME_LABEL = "Time [s]"
-    FLUX_LABEL = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
+    xlabel = "Time [s]"
+    ylabel = "Energy [keV]"
+    zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
 
-    def __init__(self, energies, times, flux) -> None:
+    def __init__(self, energies: ArrayLike, times: ArrayLike, flux: ArrayLike | Callable,
+                 interpolation: FluxInterpolation = FluxInterpolation.LOG1P) -> None:
         """Constructor.
 
         Arguments
@@ -43,50 +58,85 @@ class SourceSpectrum(RectBivariateSpline):
         times : array-like
             The array of time values (in s), of shape (Nt,).
 
-        flux : array-like
-            The differential photon flux (in cm^-2 s^-1 keV^-1) at each point,
-            of shape (Ne, Nt).
+        flux : array-like or callable
+            The differential photon flux (in cm^-2 s^-1 keV^-1) at each point.
+            This can be either an array of shape (Ne, Nt) or a callable that takes
+            two arguments (energy and time) and returns the appropriate array of
+            flux values.
+
+        interpolation : FluxInterpolation, optional
+            The interpolation method to use for the flux. Default is linear
+            interpolation (FluxInterpolation.LIN). Other options are logarithmic
+            (FluxInterpolation.LOG) and log1p (FluxInterpolation.LOG1P).
         """
         self._energies = np.asarray(energies)
         self._times = np.asarray(times)
-        self._flux = np.asarray(flux)
+        # If the flux is provided as a callable, evaluate it on the grid defined
+        # by energies and times.
+        if callable(flux):
+            self._flux = flux(self._energies[:, None], self._times[None, :])
+        else:
+            self._flux = np.asarray(flux)
         # Check that the dimensions match.
         if self._flux.shape != (len(self._energies), len(self._times)):
             raise ValueError("Flux shape does not match energy and time edges")
+        self._interpolation = interpolation
         # Build the actual spline. Note we are doing a linear interpolation in
         # time and a logarithmic interpolation in energy and flux.
-        super().__init__(np.log(self._energies), self._times, np.log(self._flux), kx=1, ky=1)
+        x = np.log(self._energies)
+        y = self._times
+        if self._interpolation == FluxInterpolation.LIN:
+            z = self._flux
+        elif self._interpolation == FluxInterpolation.LOG:
+            z = np.log(self._flux)
+        elif self._interpolation == FluxInterpolation.LOG1P:
+            self._scale = 1.e-12 * np.max(self._flux)
+            z = np.log1p(self._flux / self._scale)
+        super().__init__(x, y, z, kx=1, ky=1)
 
-    def __call__(self, E, t, grid=False):
+    def __call__(self, E: ArrayLike, t: ArrayLike, grid: bool = False) -> np.ndarray:
         """Overloaded method.
-        """
-        return np.exp(super().__call__(np.log(E), t, grid=grid))
 
-    def plot_input_data(self, axes: matplotlib.axes.Axes = None, **kwargs):
-        """Plot the input data.
-        """
-        if axes is None:
-            axes = plt.gca()
-        kwargs.setdefault("shading", "nearest")
-        kwargs.setdefault("cmap", "hot")
-        kwargs.setdefault("norm", LogNorm())
-        mesh = axes.pcolormesh(self._times, self._energies, self._flux, **kwargs)
-        setup_gca(xlabel=self.TIME_LABEL, ylabel=self.ENERGY_LABEL, logy=True,
-                  xmin=self._times.min(), xmax=self._times.max(),
-                  ymin=self._energies.min(), ymax=self._energies.max())
-        plt.colorbar(mesh, ax=axes, label=self.FLUX_LABEL)
+        Arguments
+        ---------
+        E : array-like
+            The energy values (in keV) at which to evaluate the spectrum.
 
-    def plot(self, axes: matplotlib.axes.Axes = None, grid_size: int = 200, **kwargs):
-        """Plot the spectrum.
+        t : array-like
+            The time values (in s) at which to evaluate the spectrum.
+
+        grid : bool, optional
+            If True, the output will be a 2D array with shape (len(E), len(t)),
+            representing the flux at each combination of energy and time.
+
+        Returns
+        -------
+        flux : ndarray
+            The interpolated flux values (in cm^-2 s^-1 keV^-1) at the specified
+            energies and times.
         """
-        if axes is None:
-            axes = plt.gca()
+        val = super().__call__(np.log(E), t, grid=grid)
+        if self._interpolation == FluxInterpolation.LIN:
+            return val
+        elif self._interpolation == FluxInterpolation.LOG:
+            return np.exp(val)
+        elif self._interpolation == FluxInterpolation.LOG1P:
+            return self._scale * np.expm1(val)
+
+    def _render(self, axes: matplotlib.axes.Axes, **kwargs) -> None:
+        """Overloaded method necessary for the AbstractPlottable aptapy interface.
+
+        Arguments
+        ---------
+        axes : matplotlib.axes.Axes
+            The axes to plot on.
+
+        kwargs : keyword arguments
+            Additional keyword arguments.
+        """
         kwargs.setdefault("shading", "gouraud")
         kwargs.setdefault("cmap", "hot")
         kwargs.setdefault("norm", LogNorm())
-        t = np.linspace(self._times.min(), self._times.max(), grid_size)
-        E = np.geomspace(self._energies.min(), self._energies.max(), grid_size)
-        mesh = axes.pcolormesh(t, E, self(E, t, grid=True), **kwargs)
-        setup_gca(xlabel=self.TIME_LABEL, ylabel=self.ENERGY_LABEL, logy=True)
-        plt.colorbar(mesh, ax=axes, label=self.FLUX_LABEL)
-
+        mesh = axes.pcolormesh(self._times, self._energies, self._flux, **kwargs)
+        setup_gca(logy=True)
+        plt.colorbar(mesh, ax=axes, label=self.zlabel)

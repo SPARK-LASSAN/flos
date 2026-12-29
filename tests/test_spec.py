@@ -46,20 +46,20 @@ def norm(t):
 toy_model = power_law(norm, Params.index)
 
 
-def test_toy_model():
+
+def test_toy_model(grid_size: int = 50):
     """Basic tests using the toy model.
     """
     base_name = inspect.currentframe().f_code.co_name
 
     # Define the energy and time edges and build the flux array.
-    energies = np.geomspace(Params.emin, Params.emax, 12)
-    times = np.linspace(0., Params.duration, 12)
-    flux = toy_model(energies[:, None], times[None, :])
-    spec = SourceSpectrum(energies, times, flux)
+    energies = np.geomspace(Params.emin, Params.emax, grid_size)
+    times = np.linspace(0., Params.duration, grid_size)
+    spec = SourceSpectrum(energies, times, toy_model)
 
     # Plot the raw input data.
     plt.figure(f"{base_name}_input_data")
-    spec.plot_input_data()
+    spec.plot(shading="nearest")
 
     # Plot the interpolated spectrum.
     plt.figure(f"{base_name}_interpolated")
@@ -73,7 +73,7 @@ def test_toy_model():
     plt.figure(f"{base_name}_slice_at_{t0:.2f}s")
     plt.plot(E, model, label="Original model")
     plt.plot(E, interp, label="Interpolated")
-    setup_gca(xlabel=SourceSpectrum.ENERGY_LABEL, ylabel=SourceSpectrum.FLUX_LABEL,
+    setup_gca(xlabel=SourceSpectrum.ylabel, ylabel=SourceSpectrum.zlabel,
               logx=True, logy=True)
     ratio = interp / model
     max_error = np.max(np.abs(ratio - 1.))
@@ -88,8 +88,8 @@ def test_toy_model():
     plt.figure(f"{base_name}_slice_at_{E0:.2f}keV")
     plt.plot(t, model, label="Original model")
     plt.plot(t, interp, label="Interpolated")
-    setup_gca(xlabel=SourceSpectrum.TIME_LABEL, ylabel=SourceSpectrum.FLUX_LABEL)
+    setup_gca(xlabel=SourceSpectrum.xlabel, ylabel=SourceSpectrum.zlabel)
     ratio = interp / model
     max_error = np.max(np.abs(ratio - 1.))
     plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
-    #assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
+    assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
