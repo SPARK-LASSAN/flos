@@ -18,7 +18,7 @@ from enum import Enum
 
 import matplotlib
 import numpy as np
-from aptapy.plotting import AbstractPlottable, plt, setup_gca
+from aptapy.plotting import AbstractPlottable, plt, setup_axes
 from matplotlib.colors import LogNorm
 from scipy.interpolate import RectBivariateSpline
 
@@ -35,8 +35,31 @@ class FluxInterpolation(Enum):
     LOG = "log"
     LOG1P = "log1p"
 
+    def forward(self, flux, scale=1.):
+        """Transform the physical flux into interpolation coordinates.
+        """
+        match self:
+            case FluxInterpolation.LIN:
+                return flux
+            case FluxInterpolation.LOG:
+                return np.log(flux)
+            case FluxInterpolation.LOG1P:
+                return np.log1p(flux / scale)
 
-class SourceSpectrum(RectBivariateSpline, AbstractPlottable):
+    def inverse(self, value, scale=1.):
+        """Recover the physical flux from interpolation coordinates.
+        """
+        match self:
+            case FluxInterpolation.LIN:
+                return value
+            case FluxInterpolation.LOG:
+                return np.exp(value)
+            case FluxInterpolation.LOG1P:
+                return scale * np.expm1(value)
+
+
+
+class SourceSpectrum(AbstractPlottable):
 
     """Class describing a time-dependent source spectrum.
     """
@@ -46,7 +69,7 @@ class SourceSpectrum(RectBivariateSpline, AbstractPlottable):
     zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
 
     def __init__(self, energies: ArrayLike, times: ArrayLike, flux: ArrayLike | Callable,
-                 interpolation: FluxInterpolation = FluxInterpolation.LOG1P) -> None:
+                 interpolation: FluxInterpolation = FluxInterpolation.LOG) -> None:
         """Constructor.
 
         Arguments
@@ -80,18 +103,13 @@ class SourceSpectrum(RectBivariateSpline, AbstractPlottable):
         if self._flux.shape != (len(self._energies), len(self._times)):
             raise ValueError("Flux shape does not match energy and time edges")
         self._interpolation = interpolation
+        self._flux_scale = 1.e-12 * np.max(self._flux) or 1.
         # Build the actual spline. Note we are doing a linear interpolation in
         # time and a logarithmic interpolation in energy and flux.
         x = np.log(self._energies)
         y = self._times
-        if self._interpolation == FluxInterpolation.LIN:
-            z = self._flux
-        elif self._interpolation == FluxInterpolation.LOG:
-            z = np.log(self._flux)
-        elif self._interpolation == FluxInterpolation.LOG1P:
-            self._scale = 1.e-12 * np.max(self._flux)
-            z = np.log1p(self._flux / self._scale)
-        super().__init__(x, y, z, kx=1, ky=1)
+        z = self._interpolation.forward(self._flux, scale=self._flux_scale)
+        self._flux_spline = RectBivariateSpline(x, y, z, kx=1, ky=1)
 
     def __call__(self, E: ArrayLike, t: ArrayLike, grid: bool = False) -> np.ndarray:
         """Overloaded method.
@@ -114,13 +132,8 @@ class SourceSpectrum(RectBivariateSpline, AbstractPlottable):
             The interpolated flux values (in cm^-2 s^-1 keV^-1) at the specified
             energies and times.
         """
-        val = super().__call__(np.log(E), t, grid=grid)
-        if self._interpolation == FluxInterpolation.LIN:
-            return val
-        elif self._interpolation == FluxInterpolation.LOG:
-            return np.exp(val)
-        elif self._interpolation == FluxInterpolation.LOG1P:
-            return self._scale * np.expm1(val)
+        val = self._flux_spline(np.log(E), t, grid=grid)
+        return self._interpolation.inverse(val, scale=self._flux_scale)
 
     def _render(self, axes: matplotlib.axes.Axes, **kwargs) -> None:
         """Overloaded method necessary for the AbstractPlottable aptapy interface.
@@ -137,5 +150,5 @@ class SourceSpectrum(RectBivariateSpline, AbstractPlottable):
         kwargs.setdefault("cmap", "hot")
         kwargs.setdefault("norm", LogNorm())
         mesh = axes.pcolormesh(self._times, self._energies, self._flux, **kwargs)
-        setup_gca(logy=True)
+        setup_axes(axes, logy=True)
         plt.colorbar(mesh, ax=axes, label=self.zlabel)
