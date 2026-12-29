@@ -20,10 +20,11 @@ import inspect
 from dataclasses import dataclass
 
 import numpy as np
+from aptapy.hist import Histogram1d
 from aptapy.plotting import plt, setup_gca
 
 from flos.aeff import EffectiveArea
-from flos.models import power_law
+from flos.models import power_law, power_law_integral
 from flos.spec import CountSpectrum, SourceSpectrum
 
 
@@ -40,7 +41,7 @@ class Params:
 def norm(t):
     """Time-dependent normalization for the toy model.
     """
-    return 1. - 0.9 * t  / Params.duration
+    return 0.05 * (1. - 0.9 * t  / Params.duration)
 
 
 # The glorious toy model.
@@ -58,12 +59,8 @@ def test_toy_model(grid_size: int = 50):
     times = np.linspace(0., Params.duration, grid_size)
     spec = SourceSpectrum(energies, times, toy_model)
 
-    # Plot the raw input data.
-    plt.figure(f"{base_name}_input_data")
-    spec.plot(shading="nearest")
-
     # Plot the interpolated spectrum.
-    plt.figure(f"{base_name}_interpolated")
+    plt.figure(f"{base_name}_spectrum")
     spec.plot()
 
     # Plot a slice at a given time with a fine energy grid.
@@ -95,6 +92,18 @@ def test_toy_model(grid_size: int = 50):
     plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
     assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
 
+    # Plot the light curve integrated over the full energy range.
+    lc = spec.light_curve()
+    plt.figure(f"{base_name}_light_curve")
+    lc.plot()
+
+    expected = power_law_integral(norm(times), Params.index, Params.emin, Params.emax)
+    ratio = lc(times) / expected
+    max_error = np.max(np.abs(ratio - 1.))
+    plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
+    assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
+    setup_gca(xlabel=SourceSpectrum.xlabel, ylabel="Integrated flux [cm$^{-2}$ s$^{-1}$]")
+
 
 def test_toy_counts(grid_size: int = 50):
     """Basic tests using the toy model to compute counts.
@@ -111,3 +120,14 @@ def test_toy_counts(grid_size: int = 50):
     # Plot the counts as a function of time.
     plt.figure(f"{base_name}_counts")
     counts.plot()
+
+    # Light curve integrated over the full energy range.
+    lc = counts.light_curve()
+    plt.figure(f"{base_name}_light_curve")
+    lc.plot()
+
+    # Random variates from the count spectrum.
+    plt.figure(f"{base_name}_random_variates")
+    t = counts.rvs()
+    h = Histogram1d(xedges=np.linspace(0., Params.duration, 50)).fill(t)
+    h.plot()

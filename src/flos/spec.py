@@ -13,6 +13,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable
 from enum import Enum
 
@@ -20,7 +21,8 @@ import matplotlib
 import numpy as np
 from aptapy.plotting import AbstractPlottable, plt, setup_axes
 from matplotlib.colors import LogNorm
-from scipy.interpolate import RectBivariateSpline
+from scipy.integrate import trapezoid
+from scipy.interpolate import PchipInterpolator, RectBivariateSpline
 
 from .typing import ArrayLike
 
@@ -58,6 +60,74 @@ class InterpolationMode(Enum):
                 return scale * np.expm1(value)
 
 
+
+class LightCurve(AbstractPlottable):
+
+    """Base class describing an energy-integrated light curve.
+    """
+
+    xlabel = "Time [s]"
+
+    def __init__(self, times: ArrayLike, values: ArrayLike) -> None:
+        """Constructor.
+        """
+        self._times = np.asarray(times, dtype=float)
+        self._values = np.asarray(values, dtype=float)
+        self._pdf = PchipInterpolator(self._times, self._values, extrapolate=False)
+
+    @property
+    def tmin(self):
+        return self._times[0]
+
+    @property
+    def tmax(self):
+        return self._times[-1]
+
+    def __call__(self, t):
+        """Evaluate the light curve.
+        """
+        return self._pdf(t)
+
+    def _render(self, axes: matplotlib.axes.Axes, **kwargs) -> None:
+        """Overloaded method necessary for the AbstractPlottable aptapy interface.
+        """
+        axes.plot(self._times, self._values, **kwargs)
+
+
+
+class SourceLightCurve(LightCurve):
+    """Time-dependent photon flux.
+    """
+
+    ylabel = r"Photon flux [cm$^{-2}$ s$^{-1}$]"
+
+
+class CountLightCurve(LightCurve):
+    """Time-dependent count rate.
+    """
+
+    ylabel = r"Count rate [s$^{-1}$]"
+
+    def __init__(self, times: ArrayLike, values: ArrayLike) -> None:
+        """Constructor.
+        """
+        super().__init__(times, values)
+        self._cdf = self._pdf.antiderivative()
+        # Think about whether we want to use the same time grid as the light
+        # curve or a finer one.
+        t = np.linspace(self.tmin, self.tmax, 1000)
+        self._ppf = PchipInterpolator(self._cdf(t), t, extrapolate=False)
+
+    def rvs(self, rng: np.random.Generator | None = None):
+        """Generate random times from the count light curve.
+        """
+        if rng is None:
+            rng = np.random.default_rng()
+        mu = self._cdf(self.tmax)
+        n = rng.poisson(mu)
+        u = rng.uniform(0., mu, size=n)
+        u.sort()
+        return self._ppf(u)
 
 
 class InterpolatedSurface(AbstractPlottable):
@@ -163,6 +233,10 @@ class InterpolatedSurface(AbstractPlottable):
         setup_axes(axes, logy=True)
         plt.colorbar(mesh, ax=axes, label=self.zlabel)
 
+    @abstractmethod
+    def light_curve(self) -> LightCurve:
+        """Return the light curve integrated over the full energy range.
+        """
 
 
 class SourceSpectrum(InterpolatedSurface):
@@ -171,6 +245,13 @@ class SourceSpectrum(InterpolatedSurface):
     """
 
     zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
+
+    def light_curve(self) -> SourceLightCurve:
+        """Return the light curve integrated over the full energy range.
+        """
+        # Integrate over energy using the trapezoidal rule.
+        integrated_values = trapezoid(self._values, self._energies, axis=0)
+        return SourceLightCurve(self._times, integrated_values)
 
 
 
@@ -207,3 +288,23 @@ class CountSpectrum(InterpolatedSurface):
         values = source._values * aeff[:, None]
         return cls(source._energies, source._times, values,
                    interpolation=source._interpolation)
+
+    def light_curve(self) -> CountLightCurve:
+        """Return the light curve integrated over the full energy range.
+        """
+        # Integrate over energy using the trapezoidal rule.
+        integrated_values = trapezoid(self._values, self._energies, axis=0)
+        return CountLightCurve(self._times, integrated_values)
+
+    def rvs(self, rng: np.random.Generator | None = None):
+        """Generate random variates from the count spectrum.
+
+        Returns
+        -------
+        rvs : ndarray
+            Random variates drawn from the count spectrum.
+        """
+        if rng is None:
+            rng = np.random.default_rng()
+        t = self.light_curve().rvs(rng=rng)
+        return t

@@ -75,3 +75,12 @@ def power_law(norm: float | Callable, index: float | Callable) -> Callable:
     """Simple power law.
     """
     return lambda E, t=None: norm(t) * np.power(E, -index(t))
+
+
+def power_law_integral(norm: float, index: float, emin: float, emax: float) -> float:
+    """Integral of a power law between two energies.
+    """
+    if index == 1.:
+        return norm * np.log(emax / emin)
+    else:
+        return norm / (1. - index) * (np.power(emax, 1. - index) - np.power(emin, 1. - index))
