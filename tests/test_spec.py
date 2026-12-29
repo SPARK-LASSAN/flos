@@ -20,34 +20,30 @@ import inspect
 from dataclasses import dataclass
 
 import numpy as np
-from aptapy.plotting import plt, setup_axes, residual_axes
+from aptapy.plotting import plt, setup_gca
 
+from flos.models import power_law
 from flos.spec import SourceSpectrum
 
 
 @dataclass(frozen=True)
-class ToySetup:
+class Params:
     """A simple data class for the toy setup, to be used as the unique source
     of truth for the toy model.
-
-    Note that, in order to keep the formulae simple, we assume that time is
-    starting from zero.
     """
-
     emin: float = 100.
     emax: float = 10000.
     duration: float = 100.
     index: float = 1.
 
+def norm(t):
+    """Time-dependent normalization for the toy model.
+    """
+    return 1. - 0.9 * t  / Params.duration
 
-def toy_model(E, t):
-   """Toy spectral model for testing purposes.
 
-   This is basically a power-law in energy with a time-dependent normalization
-   and provides the flux in units of cm^-2 s^-1 keV^-1 for a given energy and time.
-   Note the flux is identically zero at the end of the pre-defined duration.
-   """
-   return (1. - 0.9 * t / ToySetup.duration) * (E / ToySetup.emin)**-ToySetup.index
+# The glorious toy model.
+toy_model = power_law(norm, Params.index)
 
 
 def test_toy_model():
@@ -56,10 +52,10 @@ def test_toy_model():
     base_name = inspect.currentframe().f_code.co_name
 
     # Define the energy and time edges and build the flux array.
-    energy_grid = np.geomspace(ToySetup.emin, ToySetup.emax, 21)
-    time_grid = np.linspace(0., ToySetup.duration, 11)
-    flux = toy_model(energy_grid[:, None], time_grid[None, :])
-    spec = SourceSpectrum(energy_grid, time_grid, flux)
+    energies = np.geomspace(Params.emin, Params.emax, 12)
+    times = np.linspace(0., Params.duration, 12)
+    flux = toy_model(energies[:, None], times[None, :])
+    spec = SourceSpectrum(energies, times, flux)
 
     # Plot the raw input data.
     plt.figure(f"{base_name}_input_data")
@@ -69,18 +65,31 @@ def test_toy_model():
     plt.figure(f"{base_name}_interpolated")
     spec.plot()
 
-    # Compare the model and the interpolated spectrum at a given time.
-    E = np.geomspace(ToySetup.emin, ToySetup.emax, 250)
-    for t0 in (0., 23.5, ToySetup.duration - 1., ToySetup.duration):
-        model = toy_model(E, t0)
-        interp = spec(E, t0)
-        fig, ax1, ax2 = residual_axes(num=f"{base_name}_comparison_at_{t0:.1f}s")
-        ax1.plot(E, model, label="Toy model")
-        ax1.plot(E, interp, label="Interpolated spectrum")
-        setup_axes(ax1, ylabel="Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]", logx=True,
-                   logy=True, legend=True)
-        ratio = interp / model
-        print(ratio)
-        ax2.plot(E, ratio, label="Ratio", color="black")
-        setup_axes(ax2, xlabel="Energy [keV]", ylabel="Ratio", logx=True)
+    # Plot a slice at a given time with a fine energy grid.
+    E = np.geomspace(Params.emin, Params.emax, 500)
+    t0 = Params.duration / 3.
+    model = toy_model(E, t0)
+    interp = spec(E, t0)
+    plt.figure(f"{base_name}_slice_at_{t0:.2f}s")
+    plt.plot(E, model, label="Original model")
+    plt.plot(E, interp, label="Interpolated")
+    setup_gca(xlabel=SourceSpectrum.ENERGY_LABEL, ylabel=SourceSpectrum.FLUX_LABEL,
+              logx=True, logy=True)
+    ratio = interp / model
+    max_error = np.max(np.abs(ratio - 1.))
+    plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
+    assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
 
+    # Plot a slice at a given energy with a fine time grid.
+    E0 = 0.05 * (Params.emin + Params.emax)
+    t = np.linspace(0., Params.duration, 500)
+    model = toy_model(E0, t)
+    interp = spec(E0, t)
+    plt.figure(f"{base_name}_slice_at_{E0:.2f}keV")
+    plt.plot(t, model, label="Original model")
+    plt.plot(t, interp, label="Interpolated")
+    setup_gca(xlabel=SourceSpectrum.TIME_LABEL, ylabel=SourceSpectrum.FLUX_LABEL)
+    ratio = interp / model
+    max_error = np.max(np.abs(ratio - 1.))
+    plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
+    #assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"

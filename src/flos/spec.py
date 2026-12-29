@@ -14,19 +14,12 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 
-import pathlib
-from importlib.resources import files
-
 import matplotlib
 import numpy as np
 from aptapy.plotting import plt, setup_gca
 from loguru import logger
 from matplotlib.colors import LogNorm
-from scipy.interpolate import RectBivariateSpline, PchipInterpolator
-
-
-
-from flos import __name__ as __package_name__
+from scipy.interpolate import RectBivariateSpline
 
 
 
@@ -34,6 +27,10 @@ class SourceSpectrum(RectBivariateSpline):
 
     """Class describing a time-dependent source spectrum.
     """
+
+    ENERGY_LABEL = "Energy [keV]"
+    TIME_LABEL = "Time [s]"
+    FLUX_LABEL = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
 
     def __init__(self, energies, times, flux) -> None:
         """Constructor.
@@ -74,10 +71,12 @@ class SourceSpectrum(RectBivariateSpline):
         kwargs.setdefault("cmap", "hot")
         kwargs.setdefault("norm", LogNorm())
         mesh = axes.pcolormesh(self._times, self._energies, self._flux, **kwargs)
-        setup_gca(xlabel="Time [s]", ylabel="Energy [keV]", logy=True)
-        plt.colorbar(mesh, ax=axes, label=r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]")
+        setup_gca(xlabel=self.TIME_LABEL, ylabel=self.ENERGY_LABEL, logy=True,
+                  xmin=self._times.min(), xmax=self._times.max(),
+                  ymin=self._energies.min(), ymax=self._energies.max())
+        plt.colorbar(mesh, ax=axes, label=self.FLUX_LABEL)
 
-    def plot(self, axes: matplotlib.axes.Axes = None, grid_size: int = 100, **kwargs):
+    def plot(self, axes: matplotlib.axes.Axes = None, grid_size: int = 200, **kwargs):
         """Plot the spectrum.
         """
         if axes is None:
@@ -88,6 +87,6 @@ class SourceSpectrum(RectBivariateSpline):
         t = np.linspace(self._times.min(), self._times.max(), grid_size)
         E = np.geomspace(self._energies.min(), self._energies.max(), grid_size)
         mesh = axes.pcolormesh(t, E, self(E, t, grid=True), **kwargs)
-        setup_gca(xlabel="Time [s]", ylabel="Energy [keV]", logy=True)
-        plt.colorbar(mesh, ax=axes, label=r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]")
+        setup_gca(xlabel=self.TIME_LABEL, ylabel=self.ENERGY_LABEL, logy=True)
+        plt.colorbar(mesh, ax=axes, label=self.FLUX_LABEL)
 
