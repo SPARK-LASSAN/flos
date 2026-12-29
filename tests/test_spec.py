@@ -73,7 +73,7 @@ def test_toy_model(grid_size: int = 50):
     plt.figure(f"{base_name}_slice_at_{t0:.2f}s")
     plt.plot(E, model, label="Original model")
     plt.plot(E, interp, label="Interpolated")
-    setup_gca(xlabel=SourceSpectrum.ylabel, ylabel=SourceSpectrum.zlabel,
+    setup_gca(xlabel=SourceSpectrum.xlabel, ylabel=SourceSpectrum.zlabel,
               logx=True, logy=True)
     ratio = interp / model
     max_error = np.max(np.abs(ratio - 1.))
@@ -88,7 +88,7 @@ def test_toy_model(grid_size: int = 50):
     plt.figure(f"{base_name}_slice_at_{E0:.2f}keV")
     plt.plot(t, model, label="Original model")
     plt.plot(t, interp, label="Interpolated")
-    setup_gca(xlabel=SourceSpectrum.xlabel, ylabel=SourceSpectrum.zlabel)
+    setup_gca(xlabel=SourceSpectrum.ylabel, ylabel=SourceSpectrum.zlabel)
     ratio = interp / model
     max_error = np.max(np.abs(ratio - 1.))
     plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)

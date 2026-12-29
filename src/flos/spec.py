@@ -26,7 +26,7 @@ from .typing import ArrayLike
 
 
 
-class FluxInterpolation(Enum):
+class InterpolationMode(Enum):
 
     """Enum class for the flux interpolation methods.
     """
@@ -39,37 +39,38 @@ class FluxInterpolation(Enum):
         """Transform the physical flux into interpolation coordinates.
         """
         match self:
-            case FluxInterpolation.LIN:
+            case InterpolationMode.LIN:
                 return flux
-            case FluxInterpolation.LOG:
+            case InterpolationMode.LOG:
                 return np.log(flux)
-            case FluxInterpolation.LOG1P:
+            case InterpolationMode.LOG1P:
                 return np.log1p(flux / scale)
 
     def inverse(self, value, scale=1.):
         """Recover the physical flux from interpolation coordinates.
         """
         match self:
-            case FluxInterpolation.LIN:
+            case InterpolationMode.LIN:
                 return value
-            case FluxInterpolation.LOG:
+            case InterpolationMode.LOG:
                 return np.exp(value)
-            case FluxInterpolation.LOG1P:
+            case InterpolationMode.LOG1P:
                 return scale * np.expm1(value)
 
 
 
-class SourceSpectrum(AbstractPlottable):
 
-    """Class describing a time-dependent source spectrum.
+class InterpolatedSurface(AbstractPlottable):
+
+    """Base class representing a 2-dimensional interpolated surface in the
+    energy-time plane.
     """
 
-    xlabel = "Time [s]"
-    ylabel = "Energy [keV]"
-    zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
+    xlabel = "Energy [keV]"
+    ylabel = "Time [s]"
 
-    def __init__(self, energies: ArrayLike, times: ArrayLike, flux: ArrayLike | Callable,
-                 interpolation: FluxInterpolation = FluxInterpolation.LOG,
+    def __init__(self, energies: ArrayLike, times: ArrayLike, values: ArrayLike | Callable,
+                 interpolation: InterpolationMode = InterpolationMode.LOG,
                  kx: int = 1, ky: int = 1) -> None:
         """Constructor.
 
@@ -81,16 +82,15 @@ class SourceSpectrum(AbstractPlottable):
         times : array-like
             The array of time values (in s), of shape (Nt,).
 
-        flux : array-like or callable
-            The differential photon flux (in cm^-2 s^-1 keV^-1) at each point.
-            This can be either an array of shape (Ne, Nt) or a callable that takes
-            two arguments (energy and time) and returns the appropriate array of
-            flux values.
+        values : array-like or callable
+            The actual values to be interpolated. This can be either an array of
+            shape (Ne, Nt) or a callable that takes two arguments (energy and time)
+            and returns the appropriate array of flux values.
 
-        interpolation : FluxInterpolation, optional
+        interpolation : InterpolationMode, optional
             The interpolation method to use for the flux. Options are: linear
-            (FluxInterpolation.LIN), logarithmic (FluxInterpolation.LOG) and
-            log1p (FluxInterpolation.LOG1P).
+            (InterpolationMode.LIN), logarithmic (InterpolationMode.LOG) and
+            log1p (InterpolationMode.LOG1P).
 
         kx : int, optional
             The degree of the spline in the energy dimension. Default is 1 (linear).
@@ -100,26 +100,26 @@ class SourceSpectrum(AbstractPlottable):
         """
         self._energies = np.asarray(energies)
         self._times = np.asarray(times)
-        # If the flux is provided as a callable, evaluate it on the grid defined
+        # If the values are provided as a callable, evaluate it on the grid defined
         # by energies and times.
-        if callable(flux):
-            self._flux = flux(self._energies[:, None], self._times[None, :])
+        if callable(values):
+            self._values = values(self._energies[:, None], self._times[None, :])
         else:
-            self._flux = np.asarray(flux)
+            self._values = np.asarray(values)
         # Check that the dimensions match.
-        if self._flux.shape != (len(self._energies), len(self._times)):
-            raise ValueError("Flux shape does not match energy and time edges")
+        if self._values.shape != (len(self._energies), len(self._times)):
+            raise ValueError("Values shape does not match energy and time edges")
         self._interpolation = interpolation
-        self._flux_scale = 1.e-12 * np.max(self._flux) or 1.
+        self._interpolation_scale = 1.e-12 * np.max(self._values) or 1.
         # Build the actual spline. Note we are doing a linear interpolation in
         # time and a logarithmic interpolation in energy and flux.
         x = np.log(self._energies)
         y = self._times
-        z = self._interpolation.forward(self._flux, scale=self._flux_scale)
+        z = self._interpolation.forward(self._values, scale=self._interpolation_scale)
         # Note we favor composition over inheritance here, since we are not
         # reimplementing all the general machinery for integrals and derivatives
         # of bivariate splines.
-        self._flux_spline = RectBivariateSpline(x, y, z, kx=1, ky=1)
+        self._spline = RectBivariateSpline(x, y, z, kx=kx, ky=ky)
 
     def __call__(self, E: ArrayLike, t: ArrayLike, grid: bool = False) -> np.ndarray:
         """Overloaded method.
@@ -142,8 +142,8 @@ class SourceSpectrum(AbstractPlottable):
             The interpolated flux values (in cm^-2 s^-1 keV^-1) at the specified
             energies and times.
         """
-        val = self._flux_spline(np.log(E), t, grid=grid)
-        return self._interpolation.inverse(val, scale=self._flux_scale)
+        val = self._spline(np.log(E), t, grid=grid)
+        return self._interpolation.inverse(val, scale=self._interpolation_scale)
 
     def _render(self, axes: matplotlib.axes.Axes, **kwargs) -> None:
         """Overloaded method necessary for the AbstractPlottable aptapy interface.
@@ -159,6 +159,16 @@ class SourceSpectrum(AbstractPlottable):
         kwargs.setdefault("shading", "gouraud")
         kwargs.setdefault("cmap", "hot")
         kwargs.setdefault("norm", LogNorm())
-        mesh = axes.pcolormesh(self._times, self._energies, self._flux, **kwargs)
-        setup_axes(axes, logy=True)
+        mesh = axes.pcolormesh(self._energies, self._times, self._values, **kwargs)
+        setup_axes(axes, logx=True)
         plt.colorbar(mesh, ax=axes, label=self.zlabel)
+
+
+
+class SourceSpectrum(InterpolatedSurface):
+
+    """Class describing a time-dependent source spectrum.
+    """
+
+    zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
+
