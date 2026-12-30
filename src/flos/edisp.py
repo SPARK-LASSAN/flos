@@ -211,6 +211,11 @@ class EnergyDispersion(AbstractPlottable):
         u = ndtr(z)
         r = np.empty((len(self._energy_nodes), len(u)))
         for i, cdf in enumerate(self._cdf_matrix):
+            # There is a small numerica catch, here, in that np.interp() expects
+            # the x-coordinates to be strictly increasing, while we know that the
+            # cdf is constant at the edges of the ratio range. This should not
+            # be a problem as long as the cdf is strictly increasing in the central
+            # region, but worth keeping this in mind.
             r[i] = np.interp(u, cdf, self._ratio_nodes)
         return RectBivariateSpline(np.log(self._energy_nodes), z, r, kx=1, ky=1)
 
