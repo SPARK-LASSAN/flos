@@ -26,7 +26,7 @@ from scipy.integrate import trapezoid
 from scipy.interpolate import PchipInterpolator, RectBivariateSpline
 from scipy.special import exprel
 
-from .typing import ArrayLike
+from ._typing import ArrayLike
 
 
 

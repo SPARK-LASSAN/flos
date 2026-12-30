@@ -41,7 +41,7 @@ class Params:
 def norm(t):
     """Time-dependent normalization for the toy model.
     """
-    return 0.05 * (1. - 0.9 * t  / Params.duration)
+    return 1. * (1. - 0.9 * t  / Params.duration)
 
 
 # The glorious toy model.
