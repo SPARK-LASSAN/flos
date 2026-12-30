@@ -73,41 +73,41 @@ class LightCurve(AbstractPlottable):
         """
         self._times = np.asarray(times, dtype=float)
         self._values = np.asarray(values, dtype=float)
-        self._pdf = PchipInterpolator(self._times, self._values, extrapolate=False)
-        self._cdf = self._pdf.antiderivative()
-        # Think about whether we want to use the same time grid as the light
-        # curve or a finer one.
-        t = np.linspace(self.tmin, self.tmax, 1000)
-        self._ppf = PchipInterpolator(self._cdf(t), t, extrapolate=False)
+        if not np.all(np.isfinite(self._values) & (self._values >= 0.)):
+            raise ValueError("Light curve values must be finite and nonnegative")
+        self._interpolator = PchipInterpolator(self._times, self._values, extrapolate=False)
+        self._cumulative = self._interpolator.antiderivative()
 
     @property
-    def tmin(self):
+    def tstart(self) -> float:
+        """Start time of the light curve.
+        """
         return self._times[0]
 
     @property
-    def tmax(self):
+    def tstop(self) -> float:
+        """Stop time of the light curve.
+        """
         return self._times[-1]
 
     def __call__(self, t):
         """Evaluate the light curve.
         """
-        return self._pdf(t)
+        return self._interpolator(t)
 
     def _render(self, axes: matplotlib.axes.Axes, **kwargs) -> None:
         """Overloaded method necessary for the AbstractPlottable aptapy interface.
         """
-        axes.plot(self._times, self._values, **kwargs)
+        t = np.linspace(self.tstart, self.tstop, 1000)
+        t = np.union1d(t, self._times)
+        axes.plot(t, self(t), **kwargs)
 
-    def rvs(self, rng: np.random.Generator | None = None):
-        """Generate random times from the count light curve.
+    def integral(self, t1: float | None = None, t2: float | None = None) -> float:
+        """Integrate the light curve over a given time interval.
         """
-        if rng is None:
-            rng = np.random.default_rng()
-        mu = self._cdf(self.tmax)
-        n = rng.poisson(mu)
-        u = rng.uniform(0., mu, size=n)
-        u.sort()
-        return self._ppf(u)
+        t1 = self.tstart if t1 is None else t1
+        t2 = self.tstop if t2 is None else t2
+        return float(self._cumulative(t2) - self._cumulative(t1))
 
 
 
@@ -124,6 +124,37 @@ class CountLightCurve(LightCurve):
     """
 
     ylabel = r"Count rate [s$^{-1}$]"
+
+    def __init__(self, times: ArrayLike, values: ArrayLike) -> None:
+        """Constructor.
+        """
+        super().__init__(times, values)
+        # Think about whether we want to use the same time grid as the light
+        # curve or a finer one. Also note that this might be done via a vectorized
+        # bisection with no need of arbitrary grids, and this approach would naturally
+        # handle intervals with zero flux.
+        t = np.linspace(self.tstart, self.tstop, 1000)
+        self._inverse_cumulative = PchipInterpolator(self._cumulative(t), t, extrapolate=False)
+
+    def rvs(self, size: int, rng: np.random.Generator | None = None):
+        """Generate random times from the count light curve.
+        """
+        if rng is None:
+            rng = np.random.default_rng()
+        u = rng.uniform(0., self.integral(), size=size)
+        u.sort()
+        return self._inverse_cumulative(u)
+
+    def sample(self, rng: np.random.Generator | None = None):
+        """Generate random times from the count light curve.
+
+        Note this is only implemented for the count light curve, since for a source
+        light curve the integral over time has the physical units of cm^-2.
+        """
+        if rng is None:
+            rng = np.random.default_rng()
+        size = rng.poisson(self.integral())
+        return self.rvs(size, rng)
 
 
 
@@ -303,5 +334,5 @@ class CountSpectrum(InterpolatedSurface):
         """
         if rng is None:
             rng = np.random.default_rng()
-        t = self.light_curve().rvs(rng=rng)
+        t = self.light_curve().sample(rng=rng)
         return t
