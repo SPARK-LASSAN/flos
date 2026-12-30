@@ -17,16 +17,23 @@
 """
 
 import numpy as np
+import pytest
 from aptapy.hist import Histogram1d
 from aptapy.plotting import plt, setup_gca
 
 from flos.edisp import EnergyDispersion
 
 
-def test_gaussian_edisp():
+# Define a fixture for the Gaussian energy dispersion to be used in multiple tests.
+@pytest.fixture(scope="module")
+def gaussian_edisp():
+    return EnergyDispersion.from_gaussian()
+
+
+def test_gaussian_edisp(gaussian_edisp):
     """Test the Gaussian energy dispersion.
     """
-    edisp = EnergyDispersion.from_gaussian()
+    edisp = gaussian_edisp
 
     plt.figure("Energy Dispersion")
     edisp.plot()
