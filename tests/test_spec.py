@@ -93,12 +93,11 @@ def test_toy_model(grid_size: int = 50):
     assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
 
     # Plot the light curve integrated over the full energy range.
-    lc = spec.light_curve()
     plt.figure(f"{base_name}_light_curve")
-    lc.plot()
+    spec.light_curve.plot()
 
     expected = power_law_integral(norm(times), Params.index, Params.emin, Params.emax)
-    ratio = lc(times) / expected
+    ratio = spec.light_curve(times) / expected
     max_error = np.max(np.abs(ratio - 1.))
     plt.text(0.6, 0.9, f"Max error: {max_error:.2e}", transform=plt.gca().transAxes)
     assert max_error < 1e-2, f"Max error {max_error:.2e} exceeds tolerance"
@@ -122,9 +121,8 @@ def test_toy_counts(grid_size: int = 50):
     counts.plot()
 
     # Light curve integrated over the full energy range.
-    lc = counts.light_curve()
     plt.figure(f"{base_name}_light_curve")
-    lc.plot()
+    counts.light_curve.plot()
 
     # Random variates from the count spectrum.
     plt.figure(f"{base_name}_random_variates")

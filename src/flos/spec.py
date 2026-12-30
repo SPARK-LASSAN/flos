@@ -13,9 +13,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-from abc import ABC, abstractmethod
+from abc import abstractmethod
 from collections.abc import Callable
 from enum import Enum
+from functools import cached_property
 
 import matplotlib
 import numpy as np
@@ -23,41 +24,9 @@ from aptapy.plotting import AbstractPlottable, plt, setup_axes
 from matplotlib.colors import LogNorm
 from scipy.integrate import trapezoid
 from scipy.interpolate import PchipInterpolator, RectBivariateSpline
+from scipy.special import exprel
 
 from .typing import ArrayLike
-
-
-
-class InterpolationMode(Enum):
-
-    """Enum class for the flux interpolation methods.
-    """
-
-    LIN = "lin"
-    LOG = "log"
-    LOG1P = "log1p"
-
-    def forward(self, flux, scale=1.):
-        """Transform the physical flux into interpolation coordinates.
-        """
-        match self:
-            case InterpolationMode.LIN:
-                return flux
-            case InterpolationMode.LOG:
-                return np.log(flux)
-            case InterpolationMode.LOG1P:
-                return np.log1p(flux / scale)
-
-    def inverse(self, value, scale=1.):
-        """Recover the physical flux from interpolation coordinates.
-        """
-        match self:
-            case InterpolationMode.LIN:
-                return value
-            case InterpolationMode.LOG:
-                return np.exp(value)
-            case InterpolationMode.LOG1P:
-                return scale * np.expm1(value)
 
 
 
@@ -158,6 +127,78 @@ class CountLightCurve(LightCurve):
 
 
 
+class InterpolationMode(Enum):
+
+    """Enum class for the flux interpolation methods.
+    """
+
+    LIN = "lin"
+    LOG = "log"
+    LOG1P = "log1p"
+
+    def forward(self, values, scale=1.):
+        """Transform the physical flux into interpolation coordinates.
+        """
+        match self:
+            case InterpolationMode.LIN:
+                return values
+            case InterpolationMode.LOG:
+                return np.log(values)
+            case InterpolationMode.LOG1P:
+                return np.log1p(values / scale)
+
+    def inverse(self, values, scale=1.):
+        """Recover the physical flux from interpolation coordinates.
+        """
+        match self:
+            case InterpolationMode.LIN:
+                return values
+            case InterpolationMode.LOG:
+                return np.exp(values)
+            case InterpolationMode.LOG1P:
+                return scale * np.expm1(values)
+
+    def integrate(self, energies, values, scale=1.):
+        """Integrate over consecutive energy intervals.
+
+        Assumes piecewise-linear interpolation in the transformed energy and value
+        coordinates.
+
+        Arguments
+        ---------
+        energies : array-like
+            The array of energies, of shape (Ne,).
+
+        values : array-like
+            The array of values, of shape (Ne, Nt).
+
+        scale : float, optional
+            The scale factor used for the LOG1P interpolation mode. Default is 1.
+
+        Returns
+        -------
+        ndarray
+            Integrated values of shape (Ne - 1, Nt).
+        """
+        E = np.asarray(energies, dtype=float)[:, None]
+        F = np.asarray(values, dtype=float)
+        dE = np.diff(E, axis=0)
+        dx = np.diff(np.log(E), axis=0)
+        match self:
+            case InterpolationMode.LIN:
+                slope = np.diff(F, axis=0) / dx
+                return F[:-1] * dE + slope * (E[1:] * dx - dE)
+            case InterpolationMode.LOG:
+                y = E * F
+                dy = np.diff(np.log(y), axis=0)
+                return y[:-1] * dx * exprel(dy)
+            case InterpolationMode.LOG1P:
+                y = E * (F + scale)
+                dy = np.diff(np.log(y), axis=0)
+                return y[:-1] * dx * exprel(dy) - scale * dE
+
+
+
 class InterpolatedSurface(AbstractPlottable):
 
     """Base class representing a 2-dimensional interpolated surface in the
@@ -168,8 +209,7 @@ class InterpolatedSurface(AbstractPlottable):
     ylabel = "Energy [keV]"
 
     def __init__(self, energies: ArrayLike, times: ArrayLike, values: ArrayLike | Callable,
-                 interpolation: InterpolationMode = InterpolationMode.LOG,
-                 kx: int = 1, ky: int = 1) -> None:
+                 interpolation: InterpolationMode = InterpolationMode.LOG) -> None:
         """Constructor.
 
         Arguments
@@ -189,12 +229,6 @@ class InterpolatedSurface(AbstractPlottable):
             The interpolation method to use for the flux. Options are: linear
             (InterpolationMode.LIN), logarithmic (InterpolationMode.LOG) and
             log1p (InterpolationMode.LOG1P).
-
-        kx : int, optional
-            The degree of the spline in the energy dimension. Default is 1 (linear).
-
-        ky : int, optional
-            The degree of the spline in the time dimension. Default is 1 (linear).
         """
         self._energies = np.asarray(energies)
         self._times = np.asarray(times)
@@ -217,7 +251,7 @@ class InterpolatedSurface(AbstractPlottable):
         # Note we favor composition over inheritance here, since we are not
         # reimplementing all the general machinery for integrals and derivatives
         # of bivariate splines.
-        self._spline = RectBivariateSpline(x, y, z, kx=kx, ky=ky)
+        self._interpolator = RectBivariateSpline(x, y, z, kx=1, ky=1)
 
     def __call__(self, E: ArrayLike, t: ArrayLike, grid: bool = False) -> np.ndarray:
         """Overloaded method.
@@ -240,7 +274,7 @@ class InterpolatedSurface(AbstractPlottable):
             The interpolated flux values (in cm^-2 s^-1 keV^-1) at the specified
             energies and times.
         """
-        val = self._spline(np.log(E), t, grid=grid)
+        val = self._interpolator(np.log(E), t, grid=grid)
         return self._interpolation.inverse(val, scale=self._interpolation_scale)
 
     def _render(self, axes: matplotlib.axes.Axes, **kwargs) -> None:
@@ -261,6 +295,15 @@ class InterpolatedSurface(AbstractPlottable):
         setup_axes(axes, logy=True)
         plt.colorbar(mesh, ax=axes, label=self.zlabel)
 
+    @cached_property
+    def _energy_integrals(self) -> np.ndarray:
+        """Integral over consecutive energy intervals.
+        """
+        return self._interpolation.integrate(
+            self._energies, self._values, self._interpolation_scale
+        )
+
+    @property
     @abstractmethod
     def light_curve(self) -> LightCurve:
         """Return the light curve integrated over the full energy range.
@@ -274,12 +317,11 @@ class SourceSpectrum(InterpolatedSurface):
 
     zlabel = r"Flux [cm$^{-2}$ s$^{-1}$ keV$^{-1}$]"
 
+    @cached_property
     def light_curve(self) -> SourceLightCurve:
         """Return the light curve integrated over the full energy range.
         """
-        # Integrate over energy using the trapezoidal rule.
-        integrated_values = trapezoid(self._values, self._energies, axis=0)
-        return SourceLightCurve(self._times, integrated_values)
+        return SourceLightCurve(self._times, self._energy_integrals.sum(axis=0))
 
 
 
@@ -317,12 +359,11 @@ class CountSpectrum(InterpolatedSurface):
         return cls(source._energies, source._times, values,
                    interpolation=source._interpolation)
 
+    @cached_property
     def light_curve(self) -> CountLightCurve:
         """Return the light curve integrated over the full energy range.
         """
-        # Integrate over energy using the trapezoidal rule.
-        integrated_values = trapezoid(self._values, self._energies, axis=0)
-        return CountLightCurve(self._times, integrated_values)
+        return CountLightCurve(self._times, self._energy_integrals.sum(axis=0))
 
     def rvs(self, rng: np.random.Generator | None = None):
         """Generate random variates from the count spectrum.
@@ -334,5 +375,5 @@ class CountSpectrum(InterpolatedSurface):
         """
         if rng is None:
             rng = np.random.default_rng()
-        t = self.light_curve().sample(rng=rng)
+        t = self.light_curve.sample(rng=rng)
         return t
