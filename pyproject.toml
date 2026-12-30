@@ -12,7 +12,7 @@ dynamic = ["version"]
 description = "Fast LASSAN Observation Simulator"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.7"
+requires-python = ">=3.10"
 authors = [
   { name = "Luca Baldini", email = "luca.baldini@unipi.it" }
   ]

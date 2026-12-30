@@ -105,15 +105,6 @@ class CountLightCurve(LightCurve):
         t = np.linspace(self.tstart, self.tstop, 1000)
         self._inverse_cumulative = PchipInterpolator(self._cumulative(t), t, extrapolate=False)
 
-    def rvs(self, size: int, rng: np.random.Generator | None = None):
-        """Generate random times from the count light curve.
-        """
-        if rng is None:
-            rng = np.random.default_rng()
-        u = rng.uniform(0., self.integral(), size=size)
-        u.sort()
-        return self._inverse_cumulative(u)
-
     def sample(self, rng: np.random.Generator | None = None):
         """Generate random times from the count light curve.
 
@@ -122,8 +113,11 @@ class CountLightCurve(LightCurve):
         """
         if rng is None:
             rng = np.random.default_rng()
-        size = rng.poisson(self.integral())
-        return self.rvs(size, rng)
+        mu = self.integral()
+        n = rng.poisson(mu)
+        u = rng.uniform(0., mu, size=n)
+        u.sort()
+        return self._inverse_cumulative(u)
 
 
 
@@ -365,7 +359,27 @@ class CountSpectrum(InterpolatedSurface):
         """
         return CountLightCurve(self._times, self._energy_integrals.sum(axis=0))
 
-    def rvs(self, rng: np.random.Generator | None = None):
+    @cached_property
+    def _energy_cdf(self) -> np.ndarray:
+        """Return the conditional energy CDF at each time node.
+        """
+        cdf = np.pad(np.cumsum(self._energy_integrals, axis=0), ((1, 0), (0, 0)))
+        if np.any(cdf[-1] <= 0.):
+            raise ValueError("Cannot normalize a zero-rate spectrum")
+        return cdf / cdf[-1]
+
+    @cached_property
+    def _energy_ppf(self) -> RectBivariateSpline:
+        """Build the energy ppf.
+        """
+        u = np.linspace(0., 1., 1001)
+        logE = np.log(self._energies)
+        ppf = np.empty((len(u), len(self._times)))
+        for j, cdf in enumerate(self._energy_cdf.T):
+            ppf[:, j] = np.interp(u, cdf, logE)
+        return RectBivariateSpline(u, self._times, ppf, kx=1, ky=1)
+
+    def sample(self, rng: np.random.Generator | None = None):
         """Generate random variates from the count spectrum.
 
         Returns
@@ -376,4 +390,6 @@ class CountSpectrum(InterpolatedSurface):
         if rng is None:
             rng = np.random.default_rng()
         t = self.light_curve.sample(rng=rng)
-        return t
+        u = rng.random(np.shape(t))
+        E = np.exp(self._energy_ppf.ev(u, t))
+        return t, E

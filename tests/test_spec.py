@@ -125,7 +125,11 @@ def test_toy_counts(grid_size: int = 50):
     counts.light_curve.plot()
 
     # Random variates from the count spectrum.
-    plt.figure(f"{base_name}_random_variates")
-    t = counts.rvs()
-    h = Histogram1d(xedges=np.linspace(0., Params.duration, 50)).fill(t)
-    h.plot()
+    t, E = counts.sample()
+    plt.figure(f"{base_name}_random_times")
+    h1 = Histogram1d(xedges=np.linspace(0., Params.duration, 50)).fill(t)
+    h1.plot()
+    plt.figure(f"{base_name}_random_energies")
+    h2 = Histogram1d(xedges=np.geomspace(Params.emin, Params.emax, 50)).fill(E)
+    setup_gca(logx=True, xlabel=CountSpectrum.ylabel, ylabel="Counts")
+    h2.plot()
