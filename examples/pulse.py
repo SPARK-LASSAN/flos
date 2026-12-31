@@ -19,11 +19,7 @@
 import numpy as np
 from aptapy.plotting import plt, setup_gca
 
-from flos.aeff import EffectiveArea
-from flos.edisp import EnergyDispersion
-from flos.irf import IRF
 from flos.models import betaprime_pulse, power_law
-from flos.spec import CountSpectrum, SourceSpectrum
 from flos import tasks
 
 
