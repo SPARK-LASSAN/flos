@@ -20,9 +20,13 @@ from dataclasses import dataclass
 from typing import Callable
 
 import numpy as np
+from aptapy.hist import Histogram1d
+from aptapy.plotting import plt, setup_gca
+from astropy.io import fits
 
 from flos.aeff import EffectiveArea
 from flos.edisp import EnergyDispersion
+from flos.event import EventList
 from flos.irf import IRF
 from flos.spec import CountSpectrum, SourceSpectrum
 
@@ -46,4 +50,25 @@ def simulate(model: Callable, time_grid: np.ndarray):
     count_spectrum = CountSpectrum.from_source(spec, aeff)
     time_, true_energy = count_spectrum.sample()
     measured_energy = edisp.smear(true_energy)
-    print(time_, true_energy, measured_energy)
+    event_list = EventList.from_arrays(time_, measured_energy, true_energy)
+    event_list.write("events.fits", overwrite=True)
+
+
+def quicklook(file_path: str):
+    """Quick-look analysis.
+    """
+    with fits.open(file_path) as hdu_list:
+        event_data = hdu_list[1].data
+    t = event_data["TIME"]
+    E = event_data["ENERGY"]
+
+    plt.figure("Light curve")
+    h1 = Histogram1d(xedges=np.linspace(0., 250., 100), xlabel="Time [s]").fill(t)
+    h1.plot()
+
+    plt.figure("Count spectrum")
+    h2 = Histogram1d(xedges=np.geomspace(10., 10000., 100), xlabel="Energy [keV]").fill(E)
+    setup_gca(logx=True, logy=True)
+    h2.plot()
+
+    plt.show()

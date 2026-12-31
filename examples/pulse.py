@@ -49,4 +49,5 @@ def plot_pulse_profile():
 
 if __name__ == "__main__":
     #plot_pulse_profile()
-    simulate()
+    #simulate()
+    tasks.quicklook("events.fits")
