@@ -72,13 +72,6 @@ def spectral_model(model: Callable) -> Callable:
     return wrapper
 
 
-@spectral_model
-def power_law(norm: float | Callable, index: float | Callable) -> Callable:
-    """Simple power law.
-    """
-    return lambda E, t=None: norm(t) * np.power(E, -index(t))
-
-
 def power_law_integral(norm: float, index: float, emin: float, emax: float) -> float:
     """Integral of a power law between two energies.
     """
@@ -86,6 +79,21 @@ def power_law_integral(norm: float, index: float, emin: float, emax: float) -> f
         return norm * np.log(emax / emin)
     else:
         return norm / (1. - index) * (np.power(emax, 1. - index) - np.power(emin, 1. - index))
+
+
+@spectral_model
+def power_law(norm: float | Callable, index: float | Callable) -> Callable:
+    """Simple power law.
+    """
+    return lambda E, t=None: norm(t) * np.power(E, -index(t))
+
+
+@spectral_model
+def power_law_exp_cutoff(norm: float | Callable, index: float | Callable,
+                         cutoff_energy: float | Callable) -> Callable:
+    """Power law with an exponential cutoff.
+    """
+    return lambda E, t=None: norm(t) * np.power(E, -index(t)) * np.exp(-E / cutoff_energy(t))
 
 
 def betaprime_pulse(amplitude: float, onset_time: float, peak_time: float,
