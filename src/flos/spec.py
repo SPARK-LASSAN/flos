@@ -189,8 +189,11 @@ class InterpolationMode(Enum):
             case InterpolationMode.LOG1P:
                 y = E * (F + scale)
                 dy = np.diff(np.log(y), axis=0)
-                return y[:-1] * dx * exprel(dy) - scale * dE
-
+                integral = y[:-1] * dx * exprel(dy) - scale * dE
+                # Note this is not numerically stable and  might produce spurious
+                # negative values below the interpolation scale. Since the input flux
+                # is validated and nonnegative, we resort to brute force, here.
+                return np.maximum(integral, 0.)
 
 
 class InterpolatedSurface(AbstractPlottable):
@@ -203,7 +206,7 @@ class InterpolatedSurface(AbstractPlottable):
     ylabel = "Energy [keV]"
 
     def __init__(self, energies: ArrayLike, times: ArrayLike, values: ArrayLike | Callable,
-                 interpolation: InterpolationMode = InterpolationMode.LOG) -> None:
+                 interpolation: InterpolationMode = InterpolationMode.LOG1P) -> None:
         """Constructor.
 
         Arguments
@@ -293,6 +296,7 @@ class InterpolatedSurface(AbstractPlottable):
     def _energy_integrals(self) -> np.ndarray:
         """Integral over consecutive energy intervals.
         """
+        assert np.all(self._values >= 0.), "Cannot integrate a negative flux"
         return self._interpolation.integrate(
             self._energies, self._values, self._interpolation_scale
         )

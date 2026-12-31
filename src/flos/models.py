@@ -15,6 +15,7 @@
 
 from collections.abc import Callable
 from functools import wraps
+from typing import Callable
 
 import numpy as np
 
@@ -87,19 +88,16 @@ def power_law_integral(norm: float, index: float, emin: float, emax: float) -> f
         return norm / (1. - index) * (np.power(emax, 1. - index) - np.power(emin, 1. - index))
 
 
-def betaprime_pulse(t: ArrayLike, amplitude: float, onset_time: float, peak_time: float,
-                    decay_index: float, rise_index: float = 2.) -> ArrayLike:
+def betaprime_pulse(amplitude: float, onset_time: float, peak_time: float,
+                    decay_index: float, rise_index: float = 2.) -> Callable:
     """Asymmetric pulse with power-law rise and decay.
 
-    This is a simple model for a pulse that rises and decays according to power laws,
-    and it is essentially a beta prime distribution, although the precise parametrization
-    is somewhat different from the standard one you find on wikipedia.
+    This is a simple factory for pulse models that rise and decay according to power
+    laws, and it is essentially a beta prime distribution, although the precise
+    parametrization is somewhat different from the standard one you find on wikipedia.
 
     Arguments
     ---------
-    t : array-like
-        Time array.
-
     amplitude : float
         Amplitude of the pulse, i.e., the value of the function at the peak time.
 
@@ -117,5 +115,10 @@ def betaprime_pulse(t: ArrayLike, amplitude: float, onset_time: float, peak_time
         and the peak time are specified, this has relatively little effect on the
         shape.
     """
-    u = np.maximum((np.asarray(t) - onset_time) / (peak_time - onset_time), 0.)
-    return amplitude * u**rise_index * ((rise_index + decay_index) / (decay_index + rise_index * u))**(rise_index + decay_index)
+    def evaluate(t):
+        u = np.maximum((np.asarray(t) - onset_time) / (peak_time - onset_time), 0.)
+        return amplitude * u**rise_index * \
+            ((rise_index + decay_index) / \
+             (decay_index + rise_index * u))**(rise_index + decay_index)
+
+    return evaluate

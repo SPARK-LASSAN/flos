@@ -38,6 +38,7 @@ class EffectiveArea(InterpolatedUnivariateSpline, AbstractPlottable):
     # don't start polluting the repo with random files before we have a clear
     # idea about how we would like to store the thing.
     _AEFF_TABLE = """Energy (MeV)	Effective Area (cm^2)
+    0.010   10.
     0.030	1127.00
     0.100	1783.38
     0.300	1857.14
@@ -50,6 +51,7 @@ class EffectiveArea(InterpolatedUnivariateSpline, AbstractPlottable):
     40.000	1376.51
     100.000	1045.66
     300.000	598.72
+    1000.000 10.
     """
 
     def __init__(self, k: int = 1) -> None:

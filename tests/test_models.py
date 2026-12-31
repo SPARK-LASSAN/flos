@@ -75,7 +75,7 @@ def test_betaprime_pulse(decay_index, rise_index):
     """
     plt.figure(inspect.currentframe().f_code.co_name)
     t = np.linspace(0., 200., 500)
-    rate = betaprime_pulse(t, amplitude=1.0, onset_time=10.0, peak_time=30.0,
-                           rise_index=rise_index, decay_index=decay_index)
-    plt.plot(t, rate, label=f"Decay index={decay_index}, rise index={rise_index}")
+    pulse = betaprime_pulse(amplitude=1.0, onset_time=10.0, peak_time=30.0,
+                            rise_index=rise_index, decay_index=decay_index)
+    plt.plot(t, pulse(t), label=f"Decay index={decay_index}, rise index={rise_index}")
     setup_gca(xlabel="Time [s]", legend=True)

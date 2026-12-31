@@ -28,8 +28,8 @@ from scipy.stats import norm
 from ._typing import ArrayLike
 
 # These need to be moved to a different module.
-ENERGY_MIN = 30.
-ENERGY_MAX = 300000.
+ENERGY_MIN = 10.
+ENERGY_MAX = 1000000.
 
 
 
