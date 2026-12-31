@@ -18,6 +18,7 @@ from functools import wraps
 
 import numpy as np
 
+from ._typing import ArrayLike
 
 
 def time_dependent(parameter: float | Callable) -> Callable:
@@ -84,3 +85,37 @@ def power_law_integral(norm: float, index: float, emin: float, emax: float) -> f
         return norm * np.log(emax / emin)
     else:
         return norm / (1. - index) * (np.power(emax, 1. - index) - np.power(emin, 1. - index))
+
+
+def betaprime_pulse(t: ArrayLike, amplitude: float, onset_time: float, peak_time: float,
+                    decay_index: float, rise_index: float = 2.) -> ArrayLike:
+    """Asymmetric pulse with power-law rise and decay.
+
+    This is a simple model for a pulse that rises and decays according to power laws,
+    and it is essentially a beta prime distribution, although the precise parametrization
+    is somewhat different from the standard one you find on wikipedia.
+
+    Arguments
+    ---------
+    t : array-like
+        Time array.
+
+    amplitude : float
+        Amplitude of the pulse, i.e., the value of the function at the peak time.
+
+    onset_time : float
+        Time at which the pulse starts rising.
+
+    peak_time : float
+        Time at which the pulse reaches its maximum value.
+
+    decay_index : float
+        Index of the power-law decay.
+
+    rise_index : float, optional
+        Index of the power-law rise. Default is 2.0. Note that, since both the onset
+        and the peak time are specified, this has relatively little effect on the
+        shape.
+    """
+    u = np.maximum((np.asarray(t) - onset_time) / (peak_time - onset_time), 0.)
+    return amplitude * u**rise_index * ((rise_index + decay_index) / (decay_index + rise_index * u))**(rise_index + decay_index)
