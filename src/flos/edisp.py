@@ -44,13 +44,13 @@ class EnergyDispersion(AbstractPlottable):
 
     Arguments
     ---------
-    energy : ArrayLike
+    energy_nodes : ArrayLike
         The energy nodes (in keV) at which the energy dispersion is defined.
 
-    ratio : ArrayLike
+    ratio_nodes : ArrayLike
         The migration ratio nodes at which the energy dispersion is defined.
 
-    pdf : ArrayLike
+    pdf_matrix : ArrayLike
         The probability density function of the migration ratio at the given energy
         nodes. In principle, if the ratio nodes are chosen correctly, the pdf
         should be normalized to unity within each row, although this is not strictly
@@ -61,14 +61,15 @@ class EnergyDispersion(AbstractPlottable):
 
     xlabel = "Migration ratio"
     ylabel = "Energy [keV]"
-    zlabel = "PDF"
+    zlabel = "pdf"
 
-    def __init__(self, energy: ArrayLike, ratio: ArrayLike, pdf: ArrayLike) -> None:
+    def __init__(self, energy_nodes: ArrayLike, ratio_nodes: ArrayLike,
+                 pdf_matrix: ArrayLike) -> None:
         """Constructor.
         """
-        self._energy_nodes = np.asarray(energy, dtype=float)
-        self._ratio_nodes = np.asarray(ratio, dtype=float)
-        self._pdf_matrix = np.asarray(pdf, dtype=float)
+        self._energy_nodes = np.asarray(energy_nodes, dtype=float)
+        self._ratio_nodes = np.asarray(ratio_nodes, dtype=float)
+        self._pdf_matrix = np.asarray(pdf_matrix, dtype=float)
         # Some basic sanity checks on the inputs.
         if self._energy_nodes.ndim != 1 or self._energy_nodes.size < 2:
             raise ValueError("Invalid energy nodes")
@@ -95,6 +96,45 @@ class EnergyDispersion(AbstractPlottable):
         # and quadratic in ratio (for a gaussian this is exact to machine precision).
         self._interpolator = RectBivariateSpline(x, y, z, kx=1, ky=2)
 
+    @staticmethod
+    def default_resolution(energy: ArrayLike, pivot_energy: float = 662,
+                           stochastic: float = 0.03, constant: float = 0.01) -> ArrayLike:
+        """Simple parametrization of the energy resolution as function of the energy.
+
+        This can in turn be used to construct a Gaussian energy dispersion using
+        the from_gaussian() class method.
+
+        Note the constant term is added in quadrature at all energies, so that
+        the actual resolution at the pivot energy is, in general, larger than the
+        stochastic term. We deemed this behavior more intuitive than the alternative
+        of subtracting the constant term, which would affect the behavior at low
+        energies.
+
+        Arguments
+        ---------
+        energy : array-like
+            True photon energies in keV.
+
+        pivot_energy : float
+            The pivot energy (in keV) at which the stochastic term is defined.
+
+        stochastic : float
+            The stochastic term of the (1-sigma) energy resolution at the pivot energy.
+
+        constant : float
+            The constant term of the (1-sigma) energy resolution.
+
+        Returns
+        -------
+        ArrayLike
+            The total (1-sigma) energy resolution at the given energies.
+        """
+        energy = np.asarray(energy, dtype=float)
+        # Note the parametrization is such that the value of the resolution at the pivot energy
+        # is exactly equal to the input resolution.
+        sigma = np.sqrt(stochastic**2. * pivot_energy / energy + constant**2.)
+        return sigma
+
     @classmethod
     def from_gaussian(cls, pivot_energy: float = 662, resolution: float = 0.03,
                       constant: float = 0.01) -> "EnergyDispersion":
@@ -118,7 +158,7 @@ class EnergyDispersion(AbstractPlottable):
         # Here a small trick to emphasize the sampling of the core of the distribution.
         x = np.linspace(-1., 1., 501)
         ratio = 1. + np.sinh(5. * x) / np.sinh(5.)
-        sigma = np.sqrt((resolution**2 - constant**2) * pivot_energy / energy + constant**2)
+        sigma = cls.default_resolution(energy, pivot_energy, resolution, constant)
         pdf = norm.pdf(ratio[None, :], loc=1., scale=sigma[:, None])
         return cls(energy, ratio, pdf)
 
@@ -158,7 +198,7 @@ class EnergyDispersion(AbstractPlottable):
         cdf = cumulative_trapezoid(self._pdf_matrix, self._ratio_nodes,
                                    axis=1, initial=0.)
         if np.any(cdf[:, -1] <= 0.):
-            raise ValueError("Cannot normalize a zero-integral PDF")
+            raise ValueError("Cannot normalize a zero-integral pdf")
         return cdf / cdf[:, -1, None]
 
     @cached_property
