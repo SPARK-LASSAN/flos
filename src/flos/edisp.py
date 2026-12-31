@@ -130,8 +130,6 @@ class EnergyDispersion(AbstractPlottable):
             The total (1-sigma) energy resolution at the given energies.
         """
         energy = np.asarray(energy, dtype=float)
-        # Note the parametrization is such that the value of the resolution at the pivot energy
-        # is exactly equal to the input resolution.
         sigma = np.sqrt(stochastic**2. * pivot_energy / energy + constant**2.)
         return sigma
 
