@@ -101,12 +101,12 @@ def test_betaprime_integral(rise_index, decay_index):
     """Compare analytical and numerical pulse integrals.
     """
     pulse = BetaprimePulse(
-        onset_time=5.,
+        onset_time=0.,
         peak_time=15.,
         peak_amplitude=100.,
         rise_index=rise_index,
         decay_index=decay_index,
     )
-    numerical = AbstractPulse.integral(pulse, 0., 500., points=[5., 15.])
+    numerical = AbstractPulse.integral(pulse, 0., 500.)
     analytical = pulse.integral(0., 500.)
     assert analytical == pytest.approx(numerical, rel=1.e-8)

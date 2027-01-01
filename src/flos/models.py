@@ -68,11 +68,9 @@ class BetaprimePulse(AbstractPulse):
         x = r * u / (d + r * u)
         return betainc(a, b, x)
 
-    def integral(self, tmin: float, tmax: float, points: Sequence[float] = None) -> float:
+    def integral(self, tmin: float, tmax: float) -> float:
         """Compute the pulse integral using the incomplete beta function.
         """
-        if points is not None:
-            raise ValueError("Points argument is not supported for BetaprimePulse integral")
         return self.fluence * (self._cdf(tmax) - self._cdf(tmin))
 
 
