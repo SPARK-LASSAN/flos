@@ -19,6 +19,7 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, fields, replace
 from functools import cached_property
+from typing import Callable
 
 import numpy as np
 from scipy.integrate import quad
@@ -149,3 +150,50 @@ class AbstractPulse(ABC):
         """Return the total fluence of the pulse.
         """
         return self.integral(self.onset_time, np.inf)
+
+
+
+
+SpectralParameter = float | Callable
+
+
+def time_dependent(parameter: SpectralParameter, name: str) -> Callable:
+    """Promote a scalar or time-dependent parameter to a callable.
+    """
+    # For a constant value, return a small anonymous function.
+    if not callable(parameter):
+        return lambda t=None: parameter
+
+    def wrapper(t=None):
+        # This is handling the case of a time-dependent parameter with no time argument.
+        if t is None:
+            raise ValueError(f"Spectral parameter '{name}' requires a time argument")
+        return parameter(t)
+
+    return wrapper
+
+
+def spectral_model(cls):
+    """Create an immutable, keyword-only spectral model.
+    """
+    return dataclass(frozen=True, kw_only=True)(cls)
+
+
+@spectral_model
+class AbstractSpectralModel(ABC):
+
+    """Abstract base class for analytical spectral models.
+    """
+
+    def __post_init__(self):
+        """Create callable counterparts of the spectral parameters.
+        """
+        for field in fields(self):
+            value = getattr(self, field.name)
+            parameter = time_dependent(value, field.name)
+            object.__setattr__(self, f"_{field.name}", parameter)
+
+    @abstractmethod
+    def __call__(self, E: ArrayLike, t: ArrayLike | None = None) -> ArrayLike:
+        """Evaluate the differential photon flux.
+        """

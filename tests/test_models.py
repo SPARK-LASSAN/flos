@@ -22,8 +22,8 @@ import numpy as np
 import pytest
 from aptapy.plotting import plt, setup_gca
 
-from flos.modeling import AbstractPulse
-from flos.models import BetaprimePulse, power_law, time_dependent
+from flos.modeling import AbstractPulse, time_dependent
+from flos.models import BetaprimePulse, PowerLaw
 
 
 def test_parameter():
@@ -31,7 +31,7 @@ def test_parameter():
     """
     # Test with a constant parameter.
     constant = 5.0
-    norm = time_dependent(constant)
+    norm = time_dependent(constant, "normalization")
     assert norm() == constant
     assert norm(10) == constant
 
@@ -39,7 +39,7 @@ def test_parameter():
     def line(t):
         return 2.0 * t + 1.0
 
-    norm = time_dependent(line)
+    norm = time_dependent(line, "normalization")
     assert norm(0) == 1.0
     assert norm(5) == 11.0
     # Make sure we raise an error if we call a time-dependent parameter without a time.
@@ -56,7 +56,7 @@ def test_power_law():
     # Test with constant parameters.
     norm = 1.0
     index = 2.0
-    model = power_law(norm, index)
+    model = PowerLaw(normalization=norm, index=index)
     assert model(E) == norm * E**-index
 
     # Test with time-dependent parameters.
@@ -66,7 +66,7 @@ def test_power_law():
     def index(t):
         return 2.0 + 0.05 * t
 
-    model = power_law(norm, index)
+    model = PowerLaw(normalization=norm, index=index)
     assert model(E, t) == norm(t) * E**-index(t)
 
 

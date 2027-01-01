@@ -21,7 +21,8 @@ from typing import Callable, Sequence
 import numpy as np
 from scipy.special import betainc, betaln
 
-from .modeling import AbstractPulse
+from .modeling import AbstractPulse, AbstractSpectralModel, SpectralParameter
+from .modeling import spectral_model, time_dependent
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -75,113 +76,31 @@ class BetaprimePulse(AbstractPulse):
 
 
 
+@spectral_model
+class PowerLaw(AbstractSpectralModel):
 
-
-def time_dependent(parameter: float | Callable) -> Callable:
-    """Promote a scalar or time-dependent spectral parameter to a callable.
-
-    Parameters
-    ----------
-    parameter : float or callable
-        A constant value or a function of time.
-
-    Returns
-    -------
-    callable
-        A function accepting an optional time argument. Constant parameters
-        return the same value independently of time.
-
-    Examples
-    --------
-    >>> norm = time_dependent(2.)
-    >>> norm()
-    2.0
-    >>> norm(100.)
-    2.0
-    >>> index = time_dependent(lambda t: 1. + 0.1 * t)
-    >>> index(10.)
-    2.0
+    """Simple power-law spectrum.
     """
-    if not callable(parameter):
-        return lambda t=None: parameter
 
-    def wrapper(t=None):
-        # This is handling the case of a time-dependent parameter with no time argument.
-        if t is None:
-            raise ValueError("A time-dependent parameter cannot be called without arguments.")
-        return parameter(t)
+    normalization: SpectralParameter
+    index: SpectralParameter
 
-    return wrapper
+    def __call__(self, E, t=None):
+        """Return the differential photon flux.
+        """
+        return self._normalization(t) * np.power(E, -self._index(t))
 
-
-def spectral_model(model: Callable) -> Callable:
-    """Decorate a spectral model factory to support time-dependent parameters.
-    """
-    @wraps(model)
-    def wrapper(*args, **kwargs):
-        # Wrap all the model parameters with the time_dependent function.
-        args = map(time_dependent, args)
-        kwargs = {key: time_dependent(value) for key, value in kwargs.items()}
-        return model(*args, **kwargs)
-
-    return wrapper
-
-
-def power_law_integral(norm: float, index: float, emin: float, emax: float) -> float:
-    """Integral of a power law between two energies.
-    """
-    if index == 1.:
-        return norm * np.log(emax / emin)
-    else:
-        return norm / (1. - index) * (np.power(emax, 1. - index) - np.power(emin, 1. - index))
 
 
 @spectral_model
-def power_law(norm: float | Callable, index: float | Callable) -> Callable:
-    """Simple power law.
+class CutoffPowerLaw(PowerLaw):
+
+    """Power-law spectrum with an exponential cutoff.
     """
-    return lambda E, t=None: norm(t) * np.power(E, -index(t))
 
+    cutoff_energy: SpectralParameter
 
-@spectral_model
-def power_law_exp_cutoff(norm: float | Callable, index: float | Callable,
-                         cutoff_energy: float | Callable) -> Callable:
-    """Power law with an exponential cutoff.
-    """
-    return lambda E, t=None: norm(t) * np.power(E, -index(t)) * np.exp(-E / cutoff_energy(t))
-
-
-def betaprime_pulse(amplitude: float, onset_time: float, peak_time: float,
-                    decay_index: float, rise_index: float = 2.) -> Callable:
-    """Asymmetric pulse with power-law rise and decay.
-
-    This is a simple factory for pulse models that rise and decay according to power
-    laws, and it is essentially a beta prime distribution, although the precise
-    parametrization is somewhat different from the standard one you find on wikipedia.
-
-    Arguments
-    ---------
-    amplitude : float
-        Amplitude of the pulse, i.e., the value of the function at the peak time.
-
-    onset_time : float
-        Time at which the pulse starts rising.
-
-    peak_time : float
-        Time at which the pulse reaches its maximum value.
-
-    decay_index : float
-        Index of the power-law decay.
-
-    rise_index : float, optional
-        Index of the power-law rise. Default is 2.0. Note that, since both the onset
-        and the peak time are specified, this has relatively little effect on the
-        shape.
-    """
-    def evaluate(t):
-        u = np.maximum((np.asarray(t) - onset_time) / (peak_time - onset_time), 0.)
-        return amplitude * u**rise_index * \
-            ((rise_index + decay_index) / \
-             (decay_index + rise_index * u))**(rise_index + decay_index)
-
-    return evaluate
+    def __call__(self, E, t=None):
+        """Return the differential photon flux.
+        """
+        return super().__call__(E, t) * np.exp(-E / self._cutoff_energy(t))
