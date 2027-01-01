@@ -22,7 +22,8 @@ import numpy as np
 import pytest
 from aptapy.plotting import plt, setup_gca
 
-from flos.models import power_law, time_dependent, BetaprimePulse
+from flos.modeling import AbstractPulse
+from flos.models import BetaprimePulse, power_law, time_dependent
 
 
 def test_parameter():
@@ -75,9 +76,37 @@ def test_betaprime_pulse(decay_index, rise_index):
     """
     plt.figure(inspect.currentframe().f_code.co_name)
     t = np.linspace(0., 200., 500)
-    #pulse = betaprime_pulse(amplitude=1.0, onset_time=10.0, peak_time=30.0,
-    #                        rise_index=rise_index, decay_index=decay_index)
-    pulse = BetaprimePulse(peak_amplitude=1.0, onset_time=10.0, peak_time=30.0,
-                           rise_index=rise_index, decay_index=decay_index)
+    pulse = BetaprimePulse(
+        onset_time=10.0,
+        peak_time=30.0,
+        peak_amplitude=1.0,
+        rise_index=rise_index,
+        decay_index=decay_index
+        )
     plt.plot(t, pulse(t), label=f"Decay index={decay_index}, rise index={rise_index}")
     setup_gca(xlabel="Time [s]", legend=True)
+
+
+def test_betaprime_fluence():
+    """Test the construction from a fixed fluence.
+    """
+    kwargs = dict(onset_time=0., peak_time=10., rise_index=2., decay_index=3.)
+    pulse = BetaprimePulse.from_fluence(1., **kwargs)
+    assert pulse.fluence == 1.
+
+
+@pytest.mark.parametrize("rise_index", [0.5, 1., 2., 5.])
+@pytest.mark.parametrize("decay_index", [1.5, 2., 3., 10.])
+def test_betaprime_integral(rise_index, decay_index):
+    """Compare analytical and numerical pulse integrals.
+    """
+    pulse = BetaprimePulse(
+        onset_time=5.,
+        peak_time=15.,
+        peak_amplitude=100.,
+        rise_index=rise_index,
+        decay_index=decay_index,
+    )
+    numerical = AbstractPulse.integral(pulse, 0., 500., points=[5., 15.])
+    analytical = pulse.integral(0., 500.)
+    assert analytical == pytest.approx(numerical, rel=1.e-8)

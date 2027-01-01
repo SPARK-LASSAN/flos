@@ -15,7 +15,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import wraps
+from functools import cached_property, wraps
 from typing import Callable, Sequence
 
 import numpy as np
@@ -49,8 +49,8 @@ class BetaprimePulse(AbstractPulse):
         u = np.maximum((np.asarray(t) - self.onset_time) / self.rise_time, 0.)
         return self.peak_amplitude * u**r * ((r + d) / (d + r * u))**(r + d)
 
-    @property
-    def _total_fluence(self) -> float:
+    @cached_property
+    def fluence(self) -> float:
         """Total fluence integrated over the entire pulse.
         """
         r, d = self.rise_index, self.decay_index
@@ -60,6 +60,8 @@ class BetaprimePulse(AbstractPulse):
     def _cdf(self, t):
         """Cumulative distribution function of the pulse.
         """
+        if np.isposinf(t):
+            return 1.
         r, d = self.rise_index, self.decay_index
         a, b = r + 1., d - 1.
         u = np.maximum((t - self.onset_time) / self.rise_time, 0.)
@@ -71,7 +73,7 @@ class BetaprimePulse(AbstractPulse):
         """
         if points is not None:
             raise ValueError("Points argument is not supported for BetaprimePulse integral")
-        return self.total_fluence * (self._cdf(tmax) - self._cdf(tmin))
+        return self.fluence * (self._cdf(tmax) - self._cdf(tmin))
 
 
 
