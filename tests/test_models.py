@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 from aptapy.plotting import plt, setup_gca
 
-from flos.models import power_law, time_dependent, betaprime_pulse
+from flos.models import power_law, time_dependent, BetaprimePulse
 
 
 def test_parameter():
@@ -75,7 +75,9 @@ def test_betaprime_pulse(decay_index, rise_index):
     """
     plt.figure(inspect.currentframe().f_code.co_name)
     t = np.linspace(0., 200., 500)
-    pulse = betaprime_pulse(amplitude=1.0, onset_time=10.0, peak_time=30.0,
-                            rise_index=rise_index, decay_index=decay_index)
+    #pulse = betaprime_pulse(amplitude=1.0, onset_time=10.0, peak_time=30.0,
+    #                        rise_index=rise_index, decay_index=decay_index)
+    pulse = BetaprimePulse(peak_amplitude=1.0, onset_time=10.0, peak_time=30.0,
+                           rise_index=rise_index, decay_index=decay_index)
     plt.plot(t, pulse(t), label=f"Decay index={decay_index}, rise index={rise_index}")
     setup_gca(xlabel="Time [s]", legend=True)
