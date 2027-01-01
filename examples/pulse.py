@@ -19,11 +19,11 @@
 import numpy as np
 from aptapy.plotting import plt, setup_gca
 
-from flos.models import betaprime_pulse, power_law
+from flos.models import BetaprimePulse, power_law
 from flos import tasks
 
 
-norm = betaprime_pulse(amplitude=10., onset_time=10., peak_time=30., decay_index=5.)
+norm = BetaprimePulse(peak_amplitude=10., onset_time=10., peak_time=30., decay_index=5.)
 index = 2.
 time_grid = np.linspace(0., 250., 500)
 
@@ -48,6 +48,6 @@ def plot_pulse_profile():
 
 
 if __name__ == "__main__":
-    #plot_pulse_profile()
+    plot_pulse_profile()
     #simulate()
-    tasks.quicklook("events.fits")
+    #tasks.quicklook("events.fits")
