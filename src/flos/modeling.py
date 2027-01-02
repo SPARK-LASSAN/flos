@@ -17,7 +17,8 @@
 """
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, fields, replace
+from collections.abc import Mapping, Iterator
+from dataclasses import dataclass, field, fields, replace
 from functools import cached_property
 from typing import Callable
 
@@ -25,6 +26,9 @@ import numpy as np
 from scipy.integrate import quad
 
 from ._typing import ArrayLike
+from .irf import IRF
+from .response import InstrumentResponse
+from .spec import InterpolationMode
 
 
 
@@ -197,3 +201,54 @@ class AbstractSpectralModel(ABC):
     def __call__(self, E: ArrayLike, t: ArrayLike | None = None) -> ArrayLike:
         """Evaluate the differential photon flux.
         """
+
+
+
+@dataclass
+class ModelComponent:
+
+    """Class representing a single component of a composite source model.
+    """
+
+    name: str
+    spectrum: AbstractSpectralModel
+    time_grid: np.ndarray
+    energy_grid: np.ndarray = field(default_factory=IRF.default_energy_grid)
+    interpolation: InterpolationMode = InterpolationMode.LOG1P
+    response: InstrumentResponse = field(default_factory=InstrumentResponse.default)
+
+
+
+class CompositeModel(Mapping[str, ModelComponent]):
+
+    """Collection of named emission components.
+    """
+
+    def __init__(self, *components: ModelComponent) -> None:
+        """Construct a composite model from a list of components.
+        """
+        self._components = {}
+        for component in components:
+            self.add(component)
+
+    def add(self, component: ModelComponent) -> None:
+        """Add a component to the model.
+        """
+        if component.name in self._components:
+            raise ValueError(f"Duplicate component name: {component.name}")
+        self._components[component.name] = component
+
+    def __getitem__(self, name: str) -> ModelComponent:
+        """Retrieve a component by name.
+        """
+        return self._components[name]
+
+    def __iter__(self) -> Iterator[str]:
+        """Iterate over the components.
+        """
+        return iter(self._components)
+
+    def __len__(self) -> int:
+        """Return the number of components in the composite model.
+        """
+        return len(self._components)

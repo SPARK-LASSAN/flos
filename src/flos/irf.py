@@ -26,4 +26,8 @@ class IRF:
     ENERGY_MIN = 10.
     ENERGY_MAX = 1.e6
     ENERGY_BINS = 501
-    ENERGY_GRID = np.geomspace(ENERGY_MIN, ENERGY_MAX, ENERGY_BINS)
+
+    def default_energy_grid(self):
+        """Return the default energy grid.
+        """
+        return np.geomspace(self.ENERGY_MIN, self.ENERGY_MAX, self.ENERGY_BINS)

@@ -22,7 +22,6 @@ import matplotlib
 import numpy as np
 from aptapy.plotting import AbstractPlottable, plt, setup_axes
 from matplotlib.colors import LogNorm
-from scipy.integrate import trapezoid
 from scipy.interpolate import PchipInterpolator, RectBivariateSpline
 from scipy.special import exprel
 
